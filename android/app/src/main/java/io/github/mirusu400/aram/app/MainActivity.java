@@ -10,6 +10,7 @@ import android.content.pm.ShortcutInfo;
 import android.content.pm.ShortcutManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Rect;
 import android.graphics.drawable.Icon;
 import android.database.Cursor;
 import android.media.AudioAttributes;
@@ -25,6 +26,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -67,9 +72,10 @@ import io.github.mirusu400.aram.mobile.EbitenView;
 import io.github.mirusu400.aram.mobile.Host;
 import io.github.mirusu400.aram.mobile.Mobile;
 import io.github.mirusu400.aram.mobile.PerformanceHost;
+import io.github.mirusu400.aram.mobile.SearchInputHost;
 
 public final class MainActivity extends Activity
-        implements Host, PerformanceHost, AudioManager.OnAudioFocusChangeListener {
+        implements Host, PerformanceHost, SearchInputHost, AudioManager.OnAudioFocusChangeListener {
     private static final int REQUEST_DOCUMENT = 1001;
     private static final int REQUEST_EXPORT_DOCUMENT = 1002;
     private static final String STATE_PENDING_DOCUMENT_KIND = "pending_document_kind";
@@ -99,6 +105,8 @@ public final class MainActivity extends Activity
 
     private EbitenView gameView;
     private AlertDialog textInputDialog;
+    private EditText searchEditor;
+    private long searchRequest;
     private AudioManager audioManager;
     private AudioFocusRequest audioFocusRequest;
     private PerformanceTuner performanceTuner;
@@ -145,6 +153,7 @@ public final class MainActivity extends Activity
         observeAudioOutput();
         Mobile.configureStorage(getFilesDir().getAbsolutePath());
         Mobile.setHost(this);
+        Mobile.setSearchInputHost(this);
         performanceTuner = new PerformanceTuner(getApplicationContext());
         Mobile.setPerformanceHost(this);
 
@@ -600,6 +609,115 @@ public final class MainActivity extends Activity
         });
     }
 
+    @Override
+    public void requestSearchInput(long id, String hint, String value,
+            double left, double top, double width, double height) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || !hasWindowFocus()) {
+                Mobile.cancelTextInput(id);
+                return;
+            }
+            finishSearch();
+            FrameLayout container = (FrameLayout) gameView.getParent();
+            EditText editor = new EditText(this) {
+                @Override
+                public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+                    if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+                        finishSearch();
+                        return true;
+                    }
+                    return super.onKeyPreIme(keyCode, event);
+                }
+            };
+            editor.setSingleLine(true);
+            editor.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+            editor.setHint(hint);
+            editor.setText(value);
+            editor.setSelection(editor.length());
+            editor.setBackgroundColor(0xff202428);
+            editor.setTextColor(0xffeeeeee);
+            editor.setHintTextColor(0xffb0b5bb);
+            int padding = Math.round(6 * getResources().getDisplayMetrics().density);
+            editor.setPadding(padding, 0, padding, 0);
+            editor.setTextSize(16);
+            searchRequest = id;
+            searchEditor = editor;
+            FrameLayout.LayoutParams bounds = new FrameLayout.LayoutParams(
+                    Math.max(1, (int) Math.round(width * gameView.getWidth())),
+                    Math.max(1, (int) Math.round(height * gameView.getHeight())));
+            bounds.leftMargin = (int) Math.round(left * gameView.getWidth());
+            bounds.topMargin = (int) Math.round(top * gameView.getHeight());
+            container.addView(editor, bounds);
+            editor.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void afterTextChanged(Editable s) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    Mobile.updateSearchInput(id, s.toString());
+                }
+            });
+            editor.setOnEditorActionListener((view, action, event) -> {
+                if (action == EditorInfo.IME_ACTION_DONE || (event != null
+                        && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                    finishSearch();
+                    return true;
+                }
+                return false;
+            });
+            if (Build.VERSION.SDK_INT >= 30) {
+                editor.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                    private boolean keyboardWasVisible;
+                    @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                        boolean visible = insets.isVisible(WindowInsets.Type.ime());
+                        if (keyboardWasVisible && !visible) {
+                            editor.post(() -> dismissSearchInput(id));
+                        }
+                        keyboardWasVisible = visible;
+                        return insets;
+                    }
+                });
+            }
+            editor.requestFocus();
+            showSoftKeyboard(editor);
+        });
+    }
+
+    @Override
+    public void dismissSearchInput(long id) {
+        runOnUiThread(() -> {
+            if (searchRequest == id) {
+                finishSearch();
+            }
+        });
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        if (searchEditor != null && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            Rect bounds = new Rect();
+            searchEditor.getGlobalVisibleRect(bounds);
+            if (!bounds.contains((int) event.getRawX(), (int) event.getRawY())) {
+                finishSearch();
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void finishSearch() {
+        EditText editor = searchEditor;
+        if (editor == null) {
+            return;
+        }
+        searchEditor = null;
+        Mobile.submitTextInput(searchRequest, editor.getText().toString());
+        searchRequest = 0;
+        InputMethodManager manager = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (manager != null) {
+            manager.hideSoftInputFromWindow(editor.getWindowToken(), 0);
+        }
+        ((FrameLayout) editor.getParent()).removeView(editor);
+        gameView.requestFocus();
+    }
+
     private void showTextInputDialog(
             long requestID,
             String label,
@@ -905,6 +1023,7 @@ public final class MainActivity extends Activity
 
     @Override
     protected void onPause() {
+        finishSearch();
         performanceTuner.setActive(false);
         if (adMobController != null) {
             adMobController.onPause();
@@ -939,6 +1058,7 @@ public final class MainActivity extends Activity
             textInputDialog.dismiss();
             textInputDialog = null;
         }
+        Mobile.setSearchInputHost(null);
         Mobile.setHost(null);
         super.onDestroy();
     }

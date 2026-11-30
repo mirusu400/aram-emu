@@ -201,6 +201,20 @@ func CancelTextInput(requestID int64) {
 	frontend.CancelNativeTextInput(requestID)
 }
 
+// SearchInputHost is optional for hosts with an inline home search editor.
+type SearchInputHost interface {
+	RequestSearchInput(id int64, hint, value string, left, top, width, height float64)
+	DismissSearchInput(id int64)
+}
+
+func SetSearchInputHost(host SearchInputHost) {
+	frontend.SetNativeSearchInputHost(host)
+}
+
+func UpdateSearchInput(id int64, value string) {
+	frontend.UpdateNativeSearchInput(id, value)
+}
+
 // OpenDocument opens a package imported by the native host.
 func OpenDocument(path, displayName string) {
 	game.instance().OpenExternalDocument(path, displayName, false)
