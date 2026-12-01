@@ -8,6 +8,7 @@ require (
 	github.com/mirusu400/aram-core v0.0.0
 	github.com/mirusu400/aram-frontend v0.0.0
 	golang.org/x/sys v0.47.0
+	golang.org/x/text v0.41.0
 )
 
 require (
@@ -39,7 +40,6 @@ require (
 	golang.org/x/image v0.45.0 // indirect
 	golang.org/x/mobile v0.0.0-20250606033058-a2a15c67f36f // indirect
 	golang.org/x/sync v0.22.0 // indirect
-	golang.org/x/text v0.41.0 // indirect
 )
 
 replace github.com/mirusu400/aram-core => ../aram-core

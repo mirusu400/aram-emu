@@ -18,6 +18,7 @@ import (
 	aramcore "github.com/mirusu400/aram-core/core"
 	"github.com/mirusu400/aram-core/loader"
 	"github.com/mirusu400/aram-emu/carrier"
+	"github.com/mirusu400/aram-emu/internal/productconfig"
 	"github.com/mirusu400/aram-emu/internal/savefile"
 )
 
@@ -86,6 +87,7 @@ func New(config Config) *Core {
 		applicationFactory.OutputSampleRate = defaultSampleRate
 		applicationFactory.OutputChannels = 2
 		applicationFactory.RaptorNet = carrier.AuthdRaptorNet(authd.Grant{})
+		productconfig.ConfigureVirtualNetwork(&applicationFactory)
 		factory = applicationFactory
 	}
 	serializeSize := config.SerializeSize
