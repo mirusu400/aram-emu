@@ -175,29 +175,8 @@ func (backend *Backend) OpenWithProgress(
 	if progress != nil {
 		progress(frontend.OpenStageLoading)
 	}
-	backend.mu.RLock()
-	outputChannels := backend.audio.OutputChannels
-	backend.mu.RUnlock()
-	machineOptions := systemmachine.Options{
-		BackendMode:    backend.options.CPUBackendMode,
-		OutputChannels: outputChannels,
-	}
-	if backend.options.CPUBackend != "" {
-		newCPU, resolveErr := application.ResolveCPUBackend(
-			concreteSystemCPUBackend(backend.options.CPUBackend),
-		)
-		if resolveErr != nil {
-			closeFiles()
-			return info, systemBackendError(frontend.FailureBackendUnavailable, resolveErr)
-		}
-		machineOptions.BackendMode = ""
-		machineOptions.Backend = newCPU()
-	}
-	machine, err := backend.options.newMachine(set, machineOptions)
+	machine, err := backend.openFirmwareMachine(ctx, set, info.Format)
 	if err != nil {
-		if machineOptions.Backend != nil {
-			_ = machineOptions.Backend.Close()
-		}
 		closeFiles()
 		kind := frontend.FailureUnsupportedProfile
 		if errors.Is(err, systemmachine.ErrUnsupportedBackend) {
@@ -206,7 +185,6 @@ func (backend *Backend) OpenWithProgress(
 		return info, systemBackendError(kind, err)
 	}
 	identity := machine.Identity()
-	info.Format = "Samsung system firmware set"
 	info.ProfileID = identity.FirmwareBuildID
 	if oldMachine := backend.currentMachine(); oldMachine != nil {
 		if err := backend.persistCurrentMedia(oldMachine); err != nil {
@@ -266,6 +244,43 @@ func (backend *Backend) OpenWithProgress(
 		_ = file.Close()
 	}
 	return info, nil
+}
+
+func (backend *Backend) openFirmwareMachine(ctx context.Context, set firmwareset.Set, format string) (systemMachine, error) {
+	if format == compalFirmwareFormat {
+		name := backend.options.CPUBackend
+		if name == "" {
+			name = string(backend.options.CPUBackendMode)
+		}
+		switch name {
+		case "", application.FastestBackend, application.PreciseBackend, "portable":
+			return newCompalMachine(ctx, set)
+		default:
+			return nil, fmt.Errorf("%w: Motorola Compal firmware requires the ARMv4T precise interpreter (select fastest or precise)", systemmachine.ErrUnsupportedBackend)
+		}
+	}
+	backend.mu.RLock()
+	outputChannels := backend.audio.OutputChannels
+	backend.mu.RUnlock()
+	machineOptions := systemmachine.Options{
+		BackendMode:    backend.options.CPUBackendMode,
+		OutputChannels: outputChannels,
+	}
+	if backend.options.CPUBackend != "" {
+		newCPU, resolveErr := application.ResolveCPUBackend(
+			concreteSystemCPUBackend(backend.options.CPUBackend),
+		)
+		if resolveErr != nil {
+			return nil, fmt.Errorf("%w: %v", systemmachine.ErrUnsupportedBackend, resolveErr)
+		}
+		machineOptions.BackendMode = ""
+		machineOptions.Backend = newCPU()
+	}
+	machine, err := backend.options.newMachine(set, machineOptions)
+	if err != nil && machineOptions.Backend != nil {
+		_ = machineOptions.Backend.Close()
+	}
+	return machine, err
 }
 
 // ConfigureAudio stores the guest mixer channel layout for the next firmware
@@ -337,9 +352,15 @@ func inspectFirmwareDirectory(
 		}
 	}
 	for _, entry := range entries {
-		if entry.IsDir() || !firmwarePieceExtension(filepath.Ext(entry.Name())) {
+		format := firmwarePieceFormat(filepath.Ext(entry.Name()))
+		if entry.IsDir() || format == "" {
 			continue
 		}
+		if len(files) > 0 && info.Format != format {
+			closeFiles()
+			return firmwareset.Set{}, nil, info, "", errors.New("select an extracted directory containing one handset firmware set")
+		}
+		info.Format = format
 		file, openErr := os.Open(filepath.Join(request.Path, entry.Name()))
 		if openErr != nil {
 			closeFiles()
@@ -357,7 +378,7 @@ func inspectFirmwareDirectory(
 	if len(sources) == 0 {
 		closeFiles()
 		return firmwareset.Set{}, nil, info, "", errors.New(
-			"directory has no Samsung .wbt, .wbin, .dat, or .fnt firmware pieces",
+			"directory has no supported Samsung (.wbt, .wbin, .dat, .fnt) or Motorola Compal (.m0, .mot) firmware pieces",
 		)
 	}
 	set, err := firmwareset.NewSet(sources)
@@ -371,12 +392,16 @@ func inspectFirmwareDirectory(
 	return set, files, info, contentID, nil
 }
 
-func firmwarePieceExtension(extension string) bool {
+const compalFirmwareFormat = "Motorola Compal S-record firmware set"
+
+func firmwarePieceFormat(extension string) string {
 	switch strings.ToLower(extension) {
 	case ".wbt", ".wbin", ".dat", ".fnt":
-		return true
+		return "Samsung system firmware set"
+	case ".m0", ".mot":
+		return compalFirmwareFormat
 	default:
-		return false
+		return ""
 	}
 }
 
