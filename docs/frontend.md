@@ -113,3 +113,12 @@ The ZIP does not include source bytes, host input paths, guest memory,
 framebuffer pixels, save data, persistence, or proprietary media. Build and
 host metadata contain no hostname. Files are size-bounded and checksummed in
 the manifest before users attach the bundle to an issue.
+
+## Motorola firmware
+
+Choose **Open Firmware** from the **File** menu and select an extracted directory containing one
+handset's software. C139 E86.1.0.01 boots from its original `.m0` file. For C155
+0.4.84, put the main `.mot`, LP12 language pack and FLEX M304 service file
+together. Without the language pack the original C155 displays *Lang Pack Error*.
+The first boot formats the phone's writable flash and restarts. The system-media
+store preserves these writes between sessions.
