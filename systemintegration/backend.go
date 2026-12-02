@@ -247,17 +247,21 @@ func (backend *Backend) OpenWithProgress(
 }
 
 func (backend *Backend) openFirmwareMachine(ctx context.Context, set firmwareset.Set, format string) (systemMachine, error) {
-	if format == compalFirmwareFormat || format == c215FirmwareFormat {
+	if format == compalFirmwareFormat || format == c215FirmwareFormat || format == v60sFirmwareFormat {
 		name := backend.options.CPUBackend
 		if name == "" {
 			name = string(backend.options.CPUBackendMode)
 		}
 		switch name {
 		case "", application.FastestBackend, application.PreciseBackend, "portable":
-			if format == c215FirmwareFormat {
+			switch format {
+			case c215FirmwareFormat:
 				return newC215Machine(ctx, set)
+			case v60sFirmwareFormat:
+				return newV60sMachine(ctx, set)
+			default:
+				return newCompalMachine(ctx, set)
 			}
-			return newCompalMachine(ctx, set)
 		default:
 			return nil, fmt.Errorf("%w: Motorola firmware requires the ARMv4T precise interpreter (select fastest or precise)", systemmachine.ErrUnsupportedBackend)
 		}
@@ -364,9 +368,9 @@ func inspectFirmwareDirectory(
 			closeFiles()
 			return firmwareset.Set{}, nil, info, "", openErr
 		}
-		if format == c215FirmwareFormat {
-			var magic [4]byte
-			if n, _ := file.ReadAt(magic[:], 32); n != len(magic) || string(magic[:]) != "QCOM" {
+		if format == motorolaBinaryFormat {
+			format = identifyMotorolaBinary(file)
+			if format == "" {
 				file.Close()
 				continue
 			}
@@ -404,6 +408,8 @@ func inspectFirmwareDirectory(
 }
 
 const compalFirmwareFormat = "Motorola Compal S-record firmware set"
+const motorolaBinaryFormat = "Motorola binary"
+const v60sFirmwareFormat = "Motorola V60s flat firmware"
 const c215FirmwareFormat = "Motorola C215 flat firmware"
 
 func firmwarePieceFormat(extension string) string {
@@ -413,10 +419,27 @@ func firmwarePieceFormat(extension string) string {
 	case ".m0", ".mot":
 		return compalFirmwareFormat
 	case ".bin":
-		return c215FirmwareFormat
+		return motorolaBinaryFormat
 	default:
 		return ""
 	}
+}
+
+// This prefix selects the loader. Each loader verifies the complete build digest.
+func identifyMotorolaBinary(reader io.ReaderAt) string {
+	var header [36]byte
+	if _, err := reader.ReadAt(header[:], 0); err != nil {
+		return ""
+	}
+	if string(header[32:]) == "QCOM" {
+		return c215FirmwareFormat
+	}
+	if binary.LittleEndian.Uint32(header[:4]) == 0xea000047 &&
+		binary.LittleEndian.Uint32(header[4:8]) == 0xe59ff044 &&
+		binary.LittleEndian.Uint32(header[28:32]) == 0xe59ff040 {
+		return v60sFirmwareFormat
+	}
+	return ""
 }
 
 // firmwareContentID is independent of host paths and piece names. Sorting the

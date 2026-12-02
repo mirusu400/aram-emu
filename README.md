@@ -81,6 +81,24 @@ Select **File > Open Firmware Directory** and choose the extracted directory con
 service. Briefly press End to open the home screen. You can enter numbers, open Phonebook
 with the left softkey, or browse Recent Calls with the right softkey.
 
+The same picker accepts the 8 MiB Motorola V60s 8610 02.0F.05 JTAG image in its own directory.
+It boots to the monochrome home screen. The original handset reports **Invalid Battery** because
+the emulated battery has no identification chip, and **No Service** with no cellular network.
+Press Menu to browse the phone or a number key to open the dialer.
+
+For the Motorola C139 E86.1.0.01 and C155 0.4.84, the picker starts with the offline
+SIM inserted. Use the right softkey at the clock setup screen to continue to the home
+screen. The C155 requires its matching LP12 language pack and M304 flex alongside the
+base image. The Menu key opens the original phone menu.
+
+On a fresh Samsung handset, let each service screen finish before using **Reset**.
+Reset preserves the flash that the firmware has just initialized.
+
+| Firmware directory | First startup and verified controls |
+|---|---|
+| SCH-W340 DC18 | Wait for preload completion, reset, then wait for NV rebuild success and reset again. The clock and wallpaper appear. The left softkey opens the nine-item T Service menu. |
+| SCH-W410 CL10 | Reset after successful formatting, then reset after NV rebuild completes. The home screen accepts numbers and the left softkey opens T Service. Right selects Sounds. |
+
 Point ARAM at an authorized Samsung phone firmware set and it runs the original
 boot chain through the product's experimental system mode. In **v0.2.0** the
 verified boundary is:

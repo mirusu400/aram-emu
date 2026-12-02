@@ -12,20 +12,25 @@ import (
 	"github.com/mirusu400/aram-core/firmwareset"
 	"github.com/mirusu400/aram-core/loader/motorola"
 	"github.com/mirusu400/aram-core/loader/motorola/c215"
+	"github.com/mirusu400/aram-core/loader/motorola/v60s"
 	"github.com/mirusu400/aram-core/systemmachine"
 )
 
 // The backend serializes board execution and lifecycle. The presenter can read
 // an immutable frame or the debugger position while the next slice is running.
-type motorolaBoard interface {
-	Run(context.Context, uint64) (motorola.BoardResult, error)
-	Display() *image.RGBA
+type motorolaHandset interface {
 	ExecutionMode() cpu.Mode
 	Controls() []string
 	SetKey(string, bool) error
 	SaveMedia() ([]byte, error)
 	PowerCycle(context.Context, []byte) error
 	Close() error
+}
+
+type motorolaBoard interface {
+	motorolaHandset
+	Run(context.Context, uint64) (motorola.BoardResult, error)
+	Display() *image.RGBA
 }
 
 type motorolaMachine struct {
@@ -72,12 +77,27 @@ func newCompalMachine(ctx context.Context, set firmwareset.Set) (*compalMachine,
 	return &compalMachine{motorolaMachine: m, handset: b, inserted: true}, nil
 }
 
-type c215Board struct{ *c215.Board }
+type msmHandset interface {
+	motorolaHandset
+	Run(context.Context, uint64) (motorola.StartupTrace, error)
+	Screen() *image.RGBA
+	PixelWrites() uint64
+	CPUIdentity() cpu.Identity
+}
 
-func (b c215Board) Display() *image.RGBA { return b.Screen() }
-func (b c215Board) Run(ctx context.Context, budget uint64) (motorola.BoardResult, error) {
-	trace, err := b.Board.Run(ctx, budget)
+type msmBoard struct{ msmHandset }
+
+func (b msmBoard) Display() *image.RGBA { return b.Screen() }
+func (b msmBoard) Run(ctx context.Context, budget uint64) (motorola.BoardResult, error) {
+	trace, err := b.msmHandset.Run(ctx, budget)
 	return motorola.BoardResult{StartupTrace: trace, PixelWrites: b.PixelWrites()}, err
+}
+
+func newMSMMachine(board msmHandset, entry uint32, id systemmachine.Identity) *motorolaMachine {
+	id.PlatformID = "qualcomm.msm"
+	id.CPU = board.CPUIdentity()
+	return &motorolaMachine{board: msmBoard{board}, resetPC: entry, identity: id,
+		position: systemmachine.Position{PC: entry, Mode: board.ExecutionMode()}}
 }
 
 func newC215Machine(ctx context.Context, set firmwareset.Set) (*motorolaMachine, error) {
@@ -86,17 +106,20 @@ func newC215Machine(ctx context.Context, set firmwareset.Set) (*motorolaMachine,
 		return nil, err
 	}
 	p := board.Profile()
-	entry := p.LoadAddress + p.ResetVectorOffset
-	return &motorolaMachine{
-		board:   c215Board{board},
-		resetPC: entry,
-		identity: systemmachine.Identity{
-			Manufacturer: p.Manufacturer, Model: p.Model, FirmwareBuild: p.Build,
-			FirmwareBuildID: p.ID, BoardID: "motorola.C215", PlatformID: "qualcomm.msm",
-			CPU: board.CPUIdentity(),
-		},
-		position: systemmachine.Position{PC: entry, Mode: board.ExecutionMode()},
-	}, nil
+	return newMSMMachine(board, p.LoadAddress+p.ResetVectorOffset, systemmachine.Identity{
+		Manufacturer: p.Manufacturer, Model: p.Model, FirmwareBuild: p.Build, FirmwareBuildID: p.ID, BoardID: "motorola.C215",
+	}), nil
+}
+
+func newV60sMachine(ctx context.Context, set firmwareset.Set) (*motorolaMachine, error) {
+	board, err := v60s.NewBoard(ctx, set)
+	if err != nil {
+		return nil, err
+	}
+	p := board.Profile()
+	return newMSMMachine(board, p.ResetAddress, systemmachine.Identity{
+		Manufacturer: p.Manufacturer, Model: p.Model, FirmwareBuild: p.Build, FirmwareBuildID: p.ID, BoardID: "motorola.V60s",
+	}), nil
 }
 
 func (m *motorolaMachine) Identity() systemmachine.Identity { return m.identity }
