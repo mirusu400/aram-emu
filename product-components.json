@@ -1,6 +1,6 @@
 {
-  "core": "946450c15a9e72c8667847eb1d3203e4b7f575aa",
-  "frontend": "399b42d418d0f5c804ff2699863e54e38b0dd47f",
+  "core": "339c25ee691d6dfb11c1bbca04b17a86a9ecd1b6",
+  "frontend": "046b4d57167089e2c5b827b55e896ac1a40f3fd4",
   "authd": "4053607356dd89e621740388f7ec761e27ecee58",
   "ebiten": "4701562e10e0a227e517965c6b8e587dc2ab66eb",
   "test_runner": "4206f636acc56239da8819ce1dad2f8a118a5f17"
