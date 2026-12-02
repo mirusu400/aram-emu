@@ -247,16 +247,19 @@ func (backend *Backend) OpenWithProgress(
 }
 
 func (backend *Backend) openFirmwareMachine(ctx context.Context, set firmwareset.Set, format string) (systemMachine, error) {
-	if format == compalFirmwareFormat {
+	if format == compalFirmwareFormat || format == c215FirmwareFormat {
 		name := backend.options.CPUBackend
 		if name == "" {
 			name = string(backend.options.CPUBackendMode)
 		}
 		switch name {
 		case "", application.FastestBackend, application.PreciseBackend, "portable":
+			if format == c215FirmwareFormat {
+				return newC215Machine(ctx, set)
+			}
 			return newCompalMachine(ctx, set)
 		default:
-			return nil, fmt.Errorf("%w: Motorola Compal firmware requires the ARMv4T precise interpreter (select fastest or precise)", systemmachine.ErrUnsupportedBackend)
+			return nil, fmt.Errorf("%w: Motorola firmware requires the ARMv4T precise interpreter (select fastest or precise)", systemmachine.ErrUnsupportedBackend)
 		}
 	}
 	backend.mu.RLock()
@@ -356,16 +359,24 @@ func inspectFirmwareDirectory(
 		if entry.IsDir() || format == "" {
 			continue
 		}
-		if len(files) > 0 && info.Format != format {
-			closeFiles()
-			return firmwareset.Set{}, nil, info, "", errors.New("select an extracted directory containing one handset firmware set")
-		}
-		info.Format = format
 		file, openErr := os.Open(filepath.Join(request.Path, entry.Name()))
 		if openErr != nil {
 			closeFiles()
 			return firmwareset.Set{}, nil, info, "", openErr
 		}
+		if format == c215FirmwareFormat {
+			var magic [4]byte
+			if n, _ := file.ReadAt(magic[:], 32); n != len(magic) || string(magic[:]) != "QCOM" {
+				file.Close()
+				continue
+			}
+		}
+		if len(files) > 0 && info.Format != format {
+			file.Close()
+			closeFiles()
+			return firmwareset.Set{}, nil, info, "", errors.New("select an extracted directory containing one handset firmware set")
+		}
+		info.Format = format
 		fileInfo, statErr := file.Stat()
 		if statErr != nil {
 			_ = file.Close()
@@ -378,7 +389,7 @@ func inspectFirmwareDirectory(
 	if len(sources) == 0 {
 		closeFiles()
 		return firmwareset.Set{}, nil, info, "", errors.New(
-			"directory has no supported Samsung (.wbt, .wbin, .dat, .fnt) or Motorola Compal (.m0, .mot) firmware pieces",
+			"directory has no supported Samsung (.wbt, .wbin, .dat, .fnt) or Motorola (.m0, .mot, .bin) firmware pieces",
 		)
 	}
 	set, err := firmwareset.NewSet(sources)
@@ -393,6 +404,7 @@ func inspectFirmwareDirectory(
 }
 
 const compalFirmwareFormat = "Motorola Compal S-record firmware set"
+const c215FirmwareFormat = "Motorola C215 flat firmware"
 
 func firmwarePieceFormat(extension string) string {
 	switch strings.ToLower(extension) {
@@ -400,6 +412,8 @@ func firmwarePieceFormat(extension string) string {
 		return "Samsung system firmware set"
 	case ".m0", ".mot":
 		return compalFirmwareFormat
+	case ".bin":
+		return c215FirmwareFormat
 	default:
 		return ""
 	}

@@ -76,6 +76,11 @@ input hash; use the [milestone-based compatibility record](https://aram.mir.sh/e
 instead of treating runtime support as a blanket playability claim.
 
 ### 🔌 Boot a whole phone *(experimental)*
+Select **File > Open Firmware Directory** and choose the extracted directory containing
+`C215.03.21.BIN` to run a Motorola C215. After HELLOMOTO, the handset searches for cellular
+service. Briefly press End to open the home screen. You can enter numbers, open Phonebook
+with the left softkey, or browse Recent Calls with the right softkey.
+
 Point ARAM at an authorized Samsung phone firmware set and it runs the original
 boot chain through the product's experimental system mode. In **v0.2.0** the
 verified boundary is:
