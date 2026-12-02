@@ -18,6 +18,7 @@ import (
 // an immutable frame or the debugger position while the next slice is running.
 type compalMachine struct {
 	board    *motorola.Board
+	elapsed  uint64
 	identity systemmachine.Identity
 	mu       sync.RWMutex
 	position systemmachine.Position
@@ -53,8 +54,11 @@ func (m *compalMachine) Position() systemmachine.Position {
 	return m.position
 }
 
-func (m *compalMachine) Controls() []string            { return nil }
-func (m *compalMachine) SetKey(string, bool) error     { return systemmachine.ErrUnsupportedControl }
+func (m *compalMachine) Controls() []string { return m.board.Controls() }
+func (m *compalMachine) SetKey(control string, pressed bool) error {
+	return m.board.SetKey(control, pressed)
+}
+func (m *compalMachine) inputTicks() uint64            { return m.elapsed }
 func (m *compalMachine) SetTouch(int, int, bool) error { return systemmachine.ErrUnsupportedControl }
 func (m *compalMachine) Stop() error                   { return nil }
 
@@ -73,6 +77,7 @@ func (m *compalMachine) Run(ctx context.Context, budget uint64) cpu.Result {
 		hash = hex.EncodeToString(digest[:])
 	}
 	m.mu.Lock()
+	m.elapsed += r.Elapsed
 	m.position.Instructions += r.CPU.Instructions
 	m.position.PC = r.CPU.PC
 	m.position.Mode = m.board.ExecutionMode()
@@ -118,6 +123,7 @@ func (m *compalMachine) coldBoot(media []byte) error {
 	}
 	m.mu.Lock()
 	m.position = systemmachine.Position{PC: m.board.Profile().EntryAddress, Mode: m.board.ExecutionMode()}
+	m.elapsed = 0
 	m.screen, m.hash = nil, ""
 	m.mu.Unlock()
 	return nil
