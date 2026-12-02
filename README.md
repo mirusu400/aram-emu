@@ -96,6 +96,7 @@ Reset preserves the flash that the firmware has just initialized.
 
 | Firmware directory | First startup and verified controls |
 |---|---|
+| SCH-W320 DC18 | Reset after the first provisioning screen prints `Success !!`. On each of the two setup questions, press Right and OK to select No. The NATE home appears. The left softkey opens the handset lock prompt. |
 | SCH-W340 DC18 | Wait for preload completion, reset, then wait for NV rebuild success and reset again. The clock and wallpaper appear. The left softkey opens the nine-item T Service menu. |
 | SCH-W410 CL10 | Reset after successful formatting, then reset after NV rebuild completes. The home screen accepts numbers and the left softkey opens T Service. Right selects Sounds. |
 
