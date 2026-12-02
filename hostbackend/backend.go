@@ -263,6 +263,24 @@ func (b *Backend) VideoFrame() frontend.VideoFrame {
 	return frontend.VideoFrame{}
 }
 
+func (b *Backend) OfflineSIM() (bool, bool) {
+	b.externalRequestMu.Lock()
+	defer b.externalRequestMu.Unlock()
+	if reader, ok := b.active.(frontend.OfflineSIMBackend); ok {
+		return reader.OfflineSIM()
+	}
+	return false, false
+}
+
+func (b *Backend) RestartWithOfflineSIM(ctx context.Context, inserted bool) error {
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	if reader, ok := b.active.(frontend.OfflineSIMBackend); ok {
+		return reader.RestartWithOfflineSIM(ctx, inserted)
+	}
+	return errors.New("active machine has no offline SIM reader")
+}
+
 func (b *Backend) Haptics() frontend.HapticsState {
 	if target, ok := b.active.(frontend.HapticsBackend); ok {
 		return target.Haptics()

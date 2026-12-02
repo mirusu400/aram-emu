@@ -1,6 +1,7 @@
 package systemintegration
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -71,8 +72,16 @@ func TestPrivateCompalFirmwareFrames(t *testing.T) {
 			if info.ProfileID != tc.profile {
 				t.Fatalf("profile %s, want %s", info.ProfileID, tc.profile)
 			}
+			if inserted, supported := b.OfflineSIM(); !supported || !inserted {
+				t.Fatal("new product session has no test SIM")
+			}
 			if err := b.Execute(ctx, frontend.CommandStart); err != nil {
 				t.Fatal(err)
+			}
+			if tc.digitFrame != "" {
+				if err := b.RestartWithOfflineSIM(ctx, false); err != nil {
+					t.Fatal(err)
+				}
 			}
 			for range tc.frames {
 				if err := b.RunFrame(ctx); err != nil {
@@ -109,6 +118,76 @@ func TestPrivateCompalFirmwareFrames(t *testing.T) {
 				if len(b.inputHolds) != 0 {
 					t.Fatal("guest key remained held after a click")
 				}
+			}
+		})
+	}
+}
+
+func TestPrivateCompalOfflineSIMHomes(t *testing.T) {
+	for _, tc := range []struct{ model, dirEnv, boot, home, menu string }{
+		{"C139", "ARAM_MOTOROLA_C139_REFERENCE_DIR", "0300263a4059295790fdd8113b69f698d62f4a9cdf152dc5edf93bc9d5453fb1", "0300263a4059295790fdd8113b69f698d62f4a9cdf152dc5edf93bc9d5453fb1", "aa2c64edda0a73abbf730d9a0a3586bf8e5d97dde206495eed31c57ed778d7b8"},
+		{"C155", "ARAM_MOTOROLA_C155_SERVICE_DIR", "174d73b39f80b56257da75b19909ce93e6d9168aa8b1e23035582e71066f24cd", "5274ae0a6673e70e71e2ea5eda0f5f044450f4bff874c97ed8560eb17d6c1b33", "04f0053fe7e12ca6d031f1774a6a98e29fe61f267080fa8de8df1a0461b312ca"},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			dir := os.Getenv(tc.dirEnv)
+			if dir == "" {
+				t.Skip("reference firmware directory not configured")
+			}
+			ctx := context.Background()
+			b := NewBackend(Options{MediaRoot: t.TempDir()})
+			defer b.Close()
+			if _, err := b.Open(ctx, frontend.OpenRequest{Path: dir, Firmware: true}); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.Execute(ctx, frontend.CommandStart); err != nil {
+				t.Fatal(err)
+			}
+			frame := func(n int, hash string) {
+				t.Helper()
+				for range n {
+					if err := b.RunFrame(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+				rgba, ok := b.VideoFrame().Image.(*image.RGBA)
+				if !ok {
+					t.Fatal("LCD missing")
+				}
+				if got := fmt.Sprintf("%x", sha256.Sum256(rgba.Pix)); got != hash {
+					t.Fatalf("LCD after %d frames: %s, want %s", n, got, hash)
+				}
+			}
+			click := func(control string) {
+				t.Helper()
+				for _, down := range []bool{true, false} {
+					if err := b.QueueInput(frontend.InputEvent{Control: control, Pressed: down}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			frame(600, tc.boot)
+			if tc.model == "C155" {
+				click("soft-right")
+				frame(40, tc.home)
+			}
+			click("menu")
+			frame(40, tc.menu)
+			before, err := b.currentMachine().SaveMedia()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := b.RestartWithOfflineSIM(ctx, false); err != nil {
+				t.Fatal(err)
+			}
+			after, err := b.currentMachine().SaveMedia()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(before.Flash, after.Flash) || b.VideoFrame().Image != nil || b.State() != frontend.StateRunning {
+				t.Fatal("SIM change lost NOR, retained stale LCD or failed to restart")
+			}
+			if inserted, supported := b.OfflineSIM(); !supported || inserted {
+				t.Fatal("SIM still inserted")
 			}
 		})
 	}

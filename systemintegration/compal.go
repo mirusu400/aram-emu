@@ -19,6 +19,7 @@ import (
 type compalMachine struct {
 	board    *motorola.Board
 	elapsed  uint64
+	inserted bool
 	identity systemmachine.Identity
 	mu       sync.RWMutex
 	position systemmachine.Position
@@ -31,9 +32,13 @@ func newCompalMachine(ctx context.Context, set firmwareset.Set) (*compalMachine,
 	if err != nil {
 		return nil, err
 	}
+	if err := b.RestartWithOfflineSIM(ctx, true); err != nil {
+		b.Close()
+		return nil, err
+	}
 	p := b.Profile()
 	return &compalMachine{
-		board: b,
+		board: b, inserted: true,
 		identity: systemmachine.Identity{
 			Manufacturer:    p.Manufacturer,
 			Model:           p.Model,
@@ -121,12 +126,31 @@ func (m *compalMachine) coldBoot(media []byte) error {
 	if err := m.board.PowerCycle(context.Background(), media); err != nil {
 		return err
 	}
+	m.resetPresentation()
+	return nil
+}
+
+func (m *compalMachine) OfflineSIM() (bool, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.inserted, true
+}
+
+func (m *compalMachine) RestartWithOfflineSIM(ctx context.Context, inserted bool) error {
+	if err := m.board.RestartWithOfflineSIM(ctx, inserted); err != nil {
+		return err
+	}
+	m.resetPresentation()
+	return nil
+}
+
+func (m *compalMachine) resetPresentation() {
 	m.mu.Lock()
 	m.position = systemmachine.Position{PC: m.board.Profile().EntryAddress, Mode: m.board.ExecutionMode()}
 	m.elapsed = 0
 	m.screen, m.hash = nil, ""
+	m.inserted = m.board.OfflineSIM()
 	m.mu.Unlock()
-	return nil
 }
 
 func (m *compalMachine) Close() error { return m.board.Close() }

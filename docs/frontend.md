@@ -120,7 +120,10 @@ Choose **Open Firmware** from the **File** menu and select an extracted director
 handset's software. C139 E86.1.0.01 boots from its original `.m0` file. For C155
 0.4.84, put the main `.mot`, LP12 language pack and FLEX M304 service file
 together. Without the language pack the original C155 displays *Lang Pack Error*.
-On the insert-SIM screen, a number key opens the handset's dial entry. The right
-soft key deletes a digit. Enter drives the center MENU switch.
+New Compal sessions start with a local test SIM. C139 reaches its No Service home
+screen after the initial time prompt. C155 opens its time and date settings on
+first boot. Use the right soft key to leave settings and the center MENU key to
+open the handset menu. The Emulation menu can restart either handset with an
+empty SIM slot or the test SIM. The empty-slot screen accepts number keys.
 The first boot formats the phone's writable flash and restarts. The system-media
 store preserves these writes between sessions.
