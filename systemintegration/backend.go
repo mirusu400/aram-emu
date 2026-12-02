@@ -681,6 +681,29 @@ func (backend *Backend) resetInputState() {
 	backend.pointer = pointerHold{}
 }
 
+func (backend *Backend) OfflineSIM() (bool, bool) {
+	if reader, ok := backend.currentMachine().(frontend.OfflineSIMBackend); ok {
+		return reader.OfflineSIM()
+	}
+	return false, false
+}
+
+func (backend *Backend) RestartWithOfflineSIM(ctx context.Context, inserted bool) error {
+	backend.operationMu.Lock()
+	defer backend.operationMu.Unlock()
+	reader, ok := backend.currentMachine().(frontend.OfflineSIMBackend)
+	if !ok {
+		return errors.New("active machine has no offline SIM reader")
+	}
+	if err := reader.RestartWithOfflineSIM(ctx, inserted); err != nil {
+		return err
+	}
+	backend.resetInputState()
+	backend.resetFrameIdentity()
+	backend.setState(frontend.StateRunning)
+	return nil
+}
+
 // SupportsPointer reports whether the loaded board has a touch panel.
 func (backend *Backend) SupportsPointer() bool {
 	backend.mu.RLock()
