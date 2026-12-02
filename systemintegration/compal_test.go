@@ -15,7 +15,7 @@ import (
 
 func TestCompalFirmwareDirectory(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"main.M0", "extra.MOT", "notes.txt"} {
+	for _, name := range []string{"main.M0", "extra.MOT", "notes.txt", "unrelated.bin"} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0600); err != nil {
 			t.Fatal(err)
 		}
