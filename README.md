@@ -118,6 +118,7 @@ or downloaded app compatibility remain outside these device claims.
 
 ## Features
 
+- **Virtual handset network.** Supported WIPI titles can read simulated SMS. Welusia and Priston Tale can use modeled ranking replies, and a self-hosted ranking server lets players share scores. See the [setup and verified coverage](docs/virtual-network.md).
 - **Runs everywhere**, Windows, Linux, macOS, Android, and the browser.
 - **No installer needed to try it**, the web version runs the real emulator in a tab.
 - **Save states & rewind**, snapshot a game and jump back anytime.

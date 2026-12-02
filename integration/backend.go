@@ -72,6 +72,7 @@ type Backend struct {
 	// Protected by operationMu, together with guest execution and lifecycle.
 	memorySession uint64
 	memoryTool    memoryToolState
+	network       hostNetwork
 	// Experimental guest framebuffer override (widescreen). Zero keeps the
 	// device-native geometry. Applied when the next machine is created.
 	displayWidth  int
@@ -170,6 +171,14 @@ func (backend *Backend) OpenWithProgress(
 			return info, backendError(classifyMachineError(machine, err), err)
 		}
 	}
+	routes, err := networkRoutes(machine)
+	if err != nil {
+		_ = machine.Close()
+		if sourceFile != nil {
+			_ = sourceFile.Close()
+		}
+		return info, backendError(frontend.FailureUnknown, err)
+	}
 	var imageSHA256 string
 	if provider, ok := machine.(interface {
 		ImageInfo() application.ImageInfo
@@ -220,6 +229,8 @@ func (backend *Backend) OpenWithProgress(
 		return info, backendError(frontend.FailureUnknown, err)
 	}
 
+	backend.network.close()
+	backend.network.routes = routes
 	backend.mu.Lock()
 	oldMachine := backend.machine
 	oldFile := backend.sourceFile
@@ -533,6 +544,7 @@ func (backend *Backend) ExecuteCommand(
 	switch request.Command {
 	case frontend.CommandStart:
 		if machine.State() == aramcore.StateStopped {
+			backend.network.close()
 			backend.invalidateMemoryTool()
 			// The guest ended (for example a first-run Clet's MC_knlExit).
 			// Re-bootstrap it — preserving the title's writable storage — so
@@ -546,6 +558,9 @@ func (backend *Backend) ExecuteCommand(
 			}
 		}
 		err = machine.Start(ctx)
+		if err == nil {
+			err = backend.stepNetwork(machine)
+		}
 		if err == nil {
 			backend.setRunRequested(machineCanContinue(machine.State()))
 			if !machineCanContinue(machine.State()) {
@@ -562,6 +577,9 @@ func (backend *Backend) ExecuteCommand(
 		backend.invalidateMemoryTool()
 		backend.setRunRequested(false)
 		err = machine.Stop()
+		if err == nil || machine.State() == aramcore.StateFaulted {
+			backend.network.close()
+		}
 		if err == nil {
 			err = backend.persistSaveData(machine, backend.currentInputHash())
 		}
@@ -571,9 +589,13 @@ func (backend *Backend) ExecuteCommand(
 		// Capture the current writable storage before the reset re-bootstraps
 		// the guest, so a save written this run is not lost on restart.
 		persistErr := backend.persistSaveData(machine, backend.currentInputHash())
-		err = errors.Join(persistErr, machine.Reset(ctx))
+		resetErr := machine.Reset(ctx)
+		if resetErr == nil || machine.State() == aramcore.StateFaulted {
+			backend.network.close()
+		}
+		err = errors.Join(persistErr, resetErr)
 	case frontend.CommandFrame:
-		err = machine.StepFrame(ctx)
+		err = backend.stepFrame(ctx, machine)
 		if err == nil && !machineCanContinue(machine.State()) {
 			backend.invalidateMemoryTool()
 		}
@@ -587,6 +609,7 @@ func (backend *Backend) ExecuteCommand(
 		// machine is unchanged and it is safe to keep running.
 		resume := backend.runningRequested()
 		if err = backend.loadState(request.Slot); err == nil {
+			backend.network.close()
 			backend.setRunRequested(resume && machineCanContinue(machine.State()))
 		}
 	default:
@@ -615,7 +638,7 @@ func (backend *Backend) RunFrame(ctx context.Context) error {
 			errors.New("no aram-core machine is loaded"),
 		)
 	}
-	if err := machine.StepFrame(ctx); err != nil {
+	if err := backend.stepFrame(ctx, machine); err != nil {
 		backend.setRunRequested(false)
 		return backendError(classifyMachineError(machine, err), err)
 	}
@@ -629,6 +652,16 @@ func (backend *Backend) RunFrame(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (backend *Backend) stepFrame(ctx context.Context, machine aramcore.Machine) error {
+	if err := machine.StepFrame(ctx); err != nil {
+		if machine.State() == aramcore.StateFaulted {
+			backend.network.close()
+		}
+		return err
+	}
+	return backend.stepNetwork(machine)
 }
 
 func (backend *Backend) VideoFrame() frontend.VideoFrame {
@@ -1053,6 +1086,7 @@ func (backend *Backend) Close() error {
 			return err
 		}
 	}
+	backend.network.close()
 	backend.mu.Lock()
 	backend.machine = nil
 	backend.sourceFile = nil
