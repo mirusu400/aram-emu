@@ -610,7 +610,7 @@ func (backend *Backend) QueueInput(event frontend.InputEvent) error {
 		hold.sources++
 		hold.releasePending = false
 		releaseAfter := addSaturating(
-			machine.Position().Instructions,
+			inputTicks(machine),
 			backend.options.MinimumInputInstructions,
 		)
 		if releaseAfter > hold.releaseAfter {
@@ -634,7 +634,7 @@ func (backend *Backend) QueueInput(event frontend.InputEvent) error {
 		backend.inputHolds[pressedControl] = hold
 		return nil
 	}
-	if machine.Position().Instructions < hold.releaseAfter {
+	if inputTicks(machine) < hold.releaseAfter {
 		hold.releasePending = true
 		backend.inputHolds[pressedControl] = hold
 		return nil
@@ -646,8 +646,17 @@ func (backend *Backend) QueueInput(event frontend.InputEvent) error {
 	return nil
 }
 
+// Key scanning continues in virtual time on handsets that gate their CPU in
+// the idle loop. Other boards use their retired instruction counter for input.
+func inputTicks(machine systemMachine) uint64 {
+	if clock, ok := machine.(interface{ inputTicks() uint64 }); ok {
+		return clock.inputTicks()
+	}
+	return machine.Position().Instructions
+}
+
 func (backend *Backend) flushInputReleases(machine systemMachine) error {
-	position := machine.Position().Instructions
+	position := inputTicks(machine)
 	if backend.pointer.releasePending && position >= backend.pointer.releaseAfter {
 		if err := machine.SetTouch(backend.pointer.x, backend.pointer.y, false); err != nil {
 			return systemBackendError(frontend.FailureUnknown, err)
@@ -699,7 +708,7 @@ func (backend *Backend) QueuePointer(event frontend.PointerInputEvent) error {
 		}
 		if !backend.pointer.pressed {
 			backend.pointer.releaseAfter = addSaturating(
-				machine.Position().Instructions,
+				inputTicks(machine),
 				backend.options.MinimumInputInstructions,
 			)
 		}
@@ -712,7 +721,7 @@ func (backend *Backend) QueuePointer(event frontend.PointerInputEvent) error {
 		return nil
 	}
 	backend.pointer.pressed = false
-	if machine.Position().Instructions < backend.pointer.releaseAfter {
+	if inputTicks(machine) < backend.pointer.releaseAfter {
 		backend.pointer.releasePending = true
 		return nil
 	}
@@ -740,6 +749,9 @@ func resolveSystemControl(frontendControl string, boardControls map[string]bool)
 		return control, true
 	}
 	switch {
+	// Compal's central navigation key is labelled MENU.
+	case control == "ok" && boardControls["menu"]:
+		return "menu", true
 	// Feature-phone menus are normally reached through the left soft button,
 	// while the shared frontend also exposes an abstract MENU control for
 	// application runtimes. Use the physical soft button only when a board has

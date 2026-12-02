@@ -46,10 +46,11 @@ func TestPrivateCompalFirmwareFrames(t *testing.T) {
 	for _, tc := range []struct {
 		name, dirEnv, profile, hash string
 		frames                      int
+		digitFrame, deletedFrame    string
 	}{
-		{"C139 SIM card absent", "ARAM_MOTOROLA_C139_REFERENCE_DIR", "motorola.c139.e86.1.0.01", "60e02c217df58a8cc76a7cd09918dea62a2ad27e866f264a88e5c0fb01066934", 220},
-		{"C155 language-pack error", "ARAM_MOTOROLA_C155_BASE_DIR", "motorola.c155.0.4.84", "ad12d233ee5b1899cdeb0756a1672dd1c1c26384f1bcb1e4f3b6ecbab0f35b42", 60},
-		{"C155 insert SIM", "ARAM_MOTOROLA_C155_SERVICE_DIR", "motorola.c155.0.4.84", "0575c71348379644d0e07a1ae6d2f71dcf7100651ab6a673ee7f6c6d63e0ecf2", 340},
+		{"C139 SIM card absent", "ARAM_MOTOROLA_C139_REFERENCE_DIR", "motorola.c139.e86.1.0.01", "60e02c217df58a8cc76a7cd09918dea62a2ad27e866f264a88e5c0fb01066934", 220, "ecdd8ae9fec0f264abe3be3c0bf27ac123147f1d7866f276c854c5f8c2e35715", "5b76367e79c7370d4865d4e068e59a56f47752e33d60079b7789216d9eef9e30"},
+		{"C155 language-pack error", "ARAM_MOTOROLA_C155_BASE_DIR", "motorola.c155.0.4.84", "ad12d233ee5b1899cdeb0756a1672dd1c1c26384f1bcb1e4f3b6ecbab0f35b42", 60, "", ""},
+		{"C155 insert SIM", "ARAM_MOTOROLA_C155_SERVICE_DIR", "motorola.c155.0.4.84", "0575c71348379644d0e07a1ae6d2f71dcf7100651ab6a673ee7f6c6d63e0ecf2", 340, "4754ba6be4a54f6843bc41a7133ba0fe769c2f56983d52dd9ae385c1117d1de4", "0575c71348379644d0e07a1ae6d2f71dcf7100651ab6a673ee7f6c6d63e0ecf2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := os.Getenv(tc.dirEnv)
@@ -85,6 +86,29 @@ func TestPrivateCompalFirmwareFrames(t *testing.T) {
 			}
 			if got := fmt.Sprintf("%x", sha256.Sum256(rendered.Pix)); got != tc.hash {
 				t.Fatalf("LCD hash %s, want %s", got, tc.hash)
+			}
+			if tc.digitFrame == "" {
+				return
+			}
+			// Short host clicks must reach the matrix while the guest gates its CPU.
+			for _, click := range []struct{ control, hash string }{{"num1", tc.digitFrame}, {"soft-right", tc.deletedFrame}} {
+				for _, pressed := range []bool{true, false} {
+					if err := b.QueueInput(frontend.InputEvent{Control: click.control, Pressed: pressed}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for range 14 {
+					if err := b.RunFrame(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+				image := b.VideoFrame().Image.(*image.RGBA)
+				if got := fmt.Sprintf("%x", sha256.Sum256(image.Pix)); got != click.hash {
+					t.Fatalf("LCD after %s: %s, want %s", click.control, got, click.hash)
+				}
+				if len(b.inputHolds) != 0 {
+					t.Fatal("guest key remained held after a click")
+				}
 			}
 		})
 	}

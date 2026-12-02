@@ -452,6 +452,8 @@ func TestResolveSystemControlFallsBackOnlyWhenTheBoardLacksTheKey(t *testing.T) 
 	}{
 		{"digit", "num1", keypad, "digit-1", true},
 		{"hash", "hash", keypad, "pound", true},
+		{"center button labelled menu", "ok", both, "menu", true},
+		{"dedicated OK switch", "ok", map[string]bool{"ok": true, "menu": true}, "ok", true},
 		{"menu uses the left soft key", "menu", keypad, "soft-left", true},
 		{"end stays end on a keypad board", "end", keypad, "end", true},
 		{"end wakes a touch-only board through hold", "end", touch, "hold", true},
