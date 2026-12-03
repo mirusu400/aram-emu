@@ -2,6 +2,15 @@ package hostbackend
 
 import "github.com/mirusu400/aram-frontend/frontend"
 
+// VirtualHandsetNumber belongs to the application network session, which exists
+// independently of the currently loaded application or firmware.
+func (b *Backend) VirtualHandsetNumber() string {
+	if handset, ok := b.application.(frontend.VirtualHandsetNumberBackend); ok {
+		return handset.VirtualHandsetNumber()
+	}
+	return ""
+}
+
 func (b *Backend) AcceptsSMSMessage() bool {
 	b.externalRequestMu.Lock()
 	defer b.externalRequestMu.Unlock()

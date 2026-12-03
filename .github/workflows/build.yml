@@ -303,6 +303,30 @@ jobs:
             echo "aram-networkd=${{ needs.resolve-components.outputs.networkd_sha }}"
           } > build/package/BUILD-INFO.txt
 
+      - name: Start ARAM with only the emulator executable
+        if: runner.os == 'Linux'
+        working-directory: aram-emu
+        shell: bash
+        run: |
+          app_dir="$(mktemp -d)"
+          cp build/package/aram "$app_dir/"
+          cd "$app_dir"
+          export XDG_CONFIG_HOME="$app_dir/config"
+          unset ARAM_NETWORK_SERVER ARAM_NETWORK_NUMBER
+          xvfb-run -a bash -eu -c '
+            ./aram &
+            app=$!
+            trap "kill $app 2>/dev/null || true; wait $app 2>/dev/null || true" EXIT
+            slot="$XDG_CONFIG_HOME/ARAM/network/handsets/01012341234.lock"
+            for ((i=0; i<100; i++)); do
+              kill -0 "$app" || exit 1
+              if [[ -f "$slot" ]] && ! flock -n "$slot" true; then exit 0; fi
+              sleep 0.1
+            done
+            echo "The desktop app did not acquire its default handset number" >&2
+            exit 1
+          '
+
       - name: Package Windows build
         if: runner.os == 'Windows'
         working-directory: aram-emu

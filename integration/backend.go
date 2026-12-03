@@ -84,9 +84,13 @@ type Backend struct {
 }
 
 func NewBackend(factory aramcore.Factory) *Backend {
+	return newApplicationBackend(factory, nil)
+}
+
+func newApplicationBackend(factory aramcore.Factory, embedded *client.NetworkSession) *Backend {
 	var relay virtualSMSRelay
 	if factory == nil {
-		configured, session := productconfig.ApplicationFactoryWithSession()
+		configured, session := productconfig.ApplicationFactoryWithSession(embedded)
 		factory = configured
 		if session != nil {
 			relay = session

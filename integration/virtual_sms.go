@@ -63,6 +63,14 @@ func (b *Backend) restoreSMSAttempt(saved *savedSMSAttempt) {
 	}
 }
 
+// VirtualHandsetNumber returns the identity the UI can display without starting I/O.
+func (b *Backend) VirtualHandsetNumber() string {
+	if session, ok := b.smsRelay.(interface{ HandsetNumber() string }); ok {
+		return session.HandsetNumber()
+	}
+	return ""
+}
+
 func (b *Backend) VirtualSMSRelayAvailable() bool { return b.smsRelay != nil }
 
 func (b *Backend) virtualSMSMachine() (aramcore.Machine, error) {

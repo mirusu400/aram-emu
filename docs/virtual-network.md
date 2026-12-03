@@ -1,40 +1,46 @@
 # Virtual handset network
 
-## Localhost server
+## Playing on one device
 
-Start `aram-networkd` from the desktop package in a directory where it can write its ranking database. On Windows use the following command.
+Open ARAM normally. The desktop and Android apps run the virtual handset network inside the emulator process. Authentication, shared rankings, supported game purchases and the virtual SMS mailbox are ready without starting a second program.
+
+Choose **Tools → My Virtual Number** to see the number assigned to this instance, even before opening a game. Two ARAM instances under the same OS account get different numbers and share rankings and mailboxes. An instance keeps its number when changing games. On exit the number becomes available again. Set `ARAM_NETWORK_NUMBER` before launch if you want to reserve a particular number for a player across launches.
+
+ARAM stores the ranking database and SMS mailbox in `ARAM/network` under the user's configuration directory, for example `%APPDATA%\ARAM\network` on Windows. Closing one emulator leaves the other instances and their data available.
+
+## Connecting different devices
+
+To share a network across computers, run the standalone `aram-networkd` on the host with a database path of your choice. Bind it to the host's LAN address. Set `ARAM_NETWORK_SERVER` on each emulator to the server URL and assign each player a different `ARAM_NETWORK_NUMBER`. For example, if the server's address is `192.168.1.50`, start the server there with:
 
 ```powershell
-.\aram-networkd.exe -listen 127.0.0.1:17840 -db aram-rankings.json
+.\aram-networkd.exe -listen 192.168.1.50:17840 -db aram-rankings.json
 ```
 
-In a second window in the package directory, start ARAM on that network.
+Then start each client with its own number:
 
 ```powershell
-$env:ARAM_NETWORK_SERVER = 'http://127.0.0.1:17840'
+$env:ARAM_NETWORK_SERVER = 'http://192.168.1.50:17840'
 $env:ARAM_NETWORK_NUMBER = '09900000001'
 .\aram.exe
 ```
 
-Give each player a different 1–12 digit number. An emulator without an override uses the daemon's default number, set with `-number`. The emulator obtains its profile on the first request that needs the configured server. The daemon supplies the handset identity and stores shared rankings and virtual messages. The emulator delivers LGT callbacks on the guest frame clock. A failed profile lookup can be retried on a later game request.
-
-For a source checkout, run `go run ./cmd/aram-networkd` from `aram-networkd`, or use the compatible `go run ./cmd/aram-rankd` launcher from `aram-emu`. For LAN play, bind the server to its LAN address and use that address in the client URL. Run one daemon per database file.
+Existing private servers can keep their current URL and databases. To build the standalone server from source, run `go run ./cmd/aram-networkd` in `aram-networkd`.
 
 ## Rankings
 
-Welusia submits a clear time and reads the fastest times and its position. Priston Tale submits a level and experience total and reads its position. By default ARAM handles these game URLs in-process and includes the local board in save states. Networkd persists shared scores across restarts, independently of emulator save states.
+Welusia submits a clear time and reads the fastest times and its position. Priston Tale submits a level and experience total and reads its position. The built-in network persists shared scores across restarts, independently of emulator save states.
 
-Existing ranking-only setups can keep using `ARAM_RANKING_SERVER` and `ARAM_RANKING_NUMBER`. An explicit ranking server overrides Networkd for scores. Unset both server variables to use the local board. Explicit `ARAM_HTTP_ROUTES` take priority for their mapped game origins.
+Existing ranking-only setups can keep using `ARAM_RANKING_SERVER` and `ARAM_RANKING_NUMBER`. An explicit ranking server overrides Networkd for scores. Clear the server overrides to use the built-in network in the native app. Explicit `ARAM_HTTP_ROUTES` take priority for their mapped game origins.
 
 The Welusia integration test loads three SKT instances. Two use Networkd and a third uses an exact HTTP route. The test checks all three rows using the game's original Java client. The Priston Tale test runs the original JAR ranking method. Its archived package lacks the WMR file. The WIPI-C HTTP and KTF MSF HTTP tests exercise their guest APIs with synthetic requests.
 
 ## Game authentication and virtual purchases
 
-With `ARAM_NETWORK_SERVER` set, supported WIPI carrier requests and GNEX32, KTF or SKVM game socket requests go to the daemon through their corresponding client adapters. The daemon responds to the recovered GPANG authentication and billing commands, including the purchase commands in the Demon Hunter corpus. Billing returns the modeled acknowledgment or virtual balance. The server does not charge a payment account or keep a purchase ledger. DragonEyes and Snowboard also have modeled exchanges. Funter serves data mounted from the local game package.
+The built-in network and standalone server accept the same supported WIPI carrier requests and GNEX32, KTF or SKVM game socket requests. The daemon responds to the recovered GPANG authentication and billing commands, including the purchase commands in the Demon Hunter corpus. Billing returns the modeled acknowledgment or virtual balance. The server does not charge a payment account or keep a purchase ledger. DragonEyes and Snowboard also have modeled exchanges. Funter serves data mounted from the local game package.
 
 ## SMS between virtual handsets
 
-Start two instances with the same `ARAM_NETWORK_SERVER` and different `ARAM_NETWORK_NUMBER` values. Enter the receiving handset's number in a supported game's send screen. When ARAM displays the outgoing request, select **Send Virtual SMS**. On the receiving handset, open a game with a message inbox and choose **Tools → Receive SMS from Virtual Network**. Each action fetches one waiting message and preserves its original encoding. Messages wait on the daemon across restarts, in `<ranking-db>.sms.json`. The virtual numbers are addresses on this daemon.
+On one computer, open ARAM twice and look up the receiving instance's number in **Tools → My Virtual Number**. Enter the receiving handset's number in a supported game's send screen. When ARAM displays the outgoing request, select **Send Virtual SMS**. On the receiving handset, open a game with a message inbox and choose **Tools → Receive SMS from Virtual Network**. Each action fetches one waiting message and preserves its original encoding. Messages wait on the daemon across restarts, in `<ranking-db>.sms.json`. The virtual numbers are addresses on this daemon.
 
 ## Manual SMS input
 

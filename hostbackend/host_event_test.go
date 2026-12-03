@@ -21,6 +21,26 @@ type virtualSMSAdapter struct {
 	sent uint64
 }
 
+type numberedHandsetAdapter struct{ recordingAdapter }
+
+func (*numberedHandsetAdapter) VirtualHandsetNumber() string { return "09900123456" }
+
+func TestVirtualHandsetNumberBeforeOpeningInput(t *testing.T) {
+	if got := newBackend(&plainAdapter{}, &plainAdapter{}).VirtualHandsetNumber(); got != "" {
+		t.Fatalf("unassigned number = %q", got)
+	}
+	b := newBackend(&numberedHandsetAdapter{}, &plainAdapter{})
+	if got := b.VirtualHandsetNumber(); got != "09900123456" {
+		t.Fatalf("pre-launch number = %q", got)
+	}
+	if _, err := b.Open(context.Background(), frontend.OpenRequest{Firmware: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.VirtualHandsetNumber(); got != "09900123456" {
+		t.Fatalf("handset number while firmware active = %q", got)
+	}
+}
+
 func (*virtualSMSAdapter) VirtualSMSRelayAvailable() bool   { return true }
 func (*virtualSMSAdapter) ReceiveVirtualSMS() (bool, error) { return true, nil }
 func (a *virtualSMSAdapter) SendVirtualSMS(sequence uint64) error {

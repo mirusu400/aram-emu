@@ -41,7 +41,7 @@ func (g *productGame) Layout(width, height int) (int, int) {
 
 func (g *productGame) instance() *frontend.Shell {
 	g.once.Do(func() {
-		g.backend = &productBackend{Backend: integration.NewBackend(nil)}
+		g.backend = &productBackend{NativeHandset: integration.NewNativeHandset()}
 		g.shell = frontend.NewShell(
 			g.backend,
 			frontend.NewPlatformPicker(),
@@ -62,7 +62,7 @@ func (g *productGame) flushSaveData() {
 // native host owns the platform package installer, so the backend only hands
 // the verified package over and reports that the installation continues there.
 type productBackend struct {
-	*integration.Backend
+	*integration.NativeHandset
 }
 
 func (backend *productBackend) InstallProductUpdate(

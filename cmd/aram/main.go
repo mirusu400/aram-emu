@@ -75,12 +75,9 @@ func main() {
 	if initialArgument != "" {
 		relaunchArgs = []string{initialArgument}
 	}
-	backend := &productBackend{
-		Backend: hostbackend.NewBackend(hostbackend.Options{
-			System: hostbackend.DefaultSystemOptions(),
-		}),
-		relaunchArgs: relaunchArgs,
-	}
+	desktop, closeNetwork := hostbackend.NewDesktopBackend()
+	defer closeNetwork()
+	backend := &productBackend{Backend: desktop, relaunchArgs: relaunchArgs}
 	defer backend.Close()
 	if err := frontend.RunWithDesktopShell(backend, initialPath, func(shell *frontend.Shell) {
 		links := make(chan string, 8)
