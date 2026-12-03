@@ -4,9 +4,11 @@
 
 Open ARAM normally. The desktop and Android apps run the virtual handset network inside the emulator process. Authentication, shared rankings, supported game purchases and the virtual SMS mailbox are ready without starting a second program.
 
-Choose **Tools → My Virtual Number** to see the number assigned to this instance, even before opening a game. Two ARAM instances under the same OS account get different numbers and share rankings and mailboxes. An instance keeps its number when changing games. On exit the number becomes available again. Set `ARAM_NETWORK_NUMBER` before launch if you want to reserve a particular number for a player across launches.
+Choose **Tools → My Virtual Number** to see your number. Two ARAM instances under the same OS account get different numbers and share rankings and mailboxes. Each keeps its number when changing games.
 
-ARAM stores the ranking database and SMS mailbox in `ARAM/network` under the user's configuration directory, for example `%APPDATA%\ARAM\network` on Windows. Closing one emulator leaves the other instances and their data available.
+To keep a number across launches, open **Tools → Handset Profiles** before loading a game, enter a name and choose **Create profile**. On your next launch, select the saved handset and choose **Use profile**. Messages sent while that handset is closed wait for its return. You can also launch directly into a saved handset by setting `ARAM_NETWORK_PROFILE` to its name. Without a profile, ARAM assigns a temporary number. An explicit `ARAM_NETWORK_NUMBER` or `ARAM_NETWORK_SERVER` takes precedence.
+
+ARAM stores rankings, SMS mailboxes, handset profiles and KOIN balances in `ARAM/network` under the user's configuration directory, for example `%APPDATA%\ARAM\network` on Windows. Closing one emulator leaves the other instances and their data available.
 
 ## Connecting different devices
 
@@ -36,11 +38,15 @@ The Welusia integration test loads three SKT instances. Two use Networkd and a t
 
 ## Game authentication and virtual purchases
 
-The built-in network and standalone server accept the same supported WIPI carrier requests and GNEX32, KTF or SKVM game socket requests. The daemon responds to the recovered GPANG authentication and billing commands, including the purchase commands in the Demon Hunter corpus. Billing returns the modeled acknowledgment or virtual balance. The server does not charge a payment account or keep a purchase ledger. DragonEyes and Snowboard also have modeled exchanges. Funter serves data mounted from the local game package.
+The built-in network and standalone server accept the same supported WIPI carrier requests and GNEX32, KTF or SKVM game socket requests. In KTF Demon Hunter, each virtual handset starts with 9,999 KOIN. Confirming a KOIN purchase deducts the price shown by the game. The next balance check reflects that purchase, including after a restart. Balances and checkout receipts live in `<ranking-db>.koin.json`. The game's separate phone-bill option returns a simulated acknowledgment. All payments are virtual.
+
+The service also handles the recovered GPANG authentication requests and selected DragonEyes and Snowboard exchanges. Funter serves data mounted from the local game package.
+
+The original Demon Hunter shop shows **9,999 KOIN** for a new handset, deducts **2 KOIN** for the super pickaxe, and displays **9,997 KOIN** on the next check. The opt-in integration test opens the bundled save and buys the pickaxe using the game's controls. It restarts the handset and opens the same shop to check the remaining balance. Set `ARAM_DEMON_HUNTER_PACKAGE` to the original KTF ZIP to run `go test ./integration -run TestReferenceDemonHunterKOINShop -count=1`.
 
 ## SMS between virtual handsets
 
-On one computer, open ARAM twice and look up the receiving instance's number in **Tools → My Virtual Number**. Enter the receiving handset's number in a supported game's send screen. When ARAM displays the outgoing request, select **Send Virtual SMS**. On the receiving handset, open a game with a message inbox and choose **Tools → Receive SMS from Virtual Network**. Each action fetches one waiting message and preserves its original encoding. Messages wait on the daemon across restarts, in `<ranking-db>.sms.json`. The virtual numbers are addresses on this daemon.
+On one computer, open ARAM twice and look up the receiving instance's number in **Tools → My Virtual Number**. Enter that number in a supported game's send screen. When ARAM displays the outgoing request, select **Send Virtual SMS**. Leave the receiving game running. A supported inbox receives waiting messages automatically in their original encoding. Delivery resumes when a paused game continues. **Tools → Receive SMS from Virtual Network** also lets you fetch one message manually. Messages wait across restarts in `<ranking-db>.sms.json`.
 
 ## Manual SMS input
 
@@ -49,7 +55,11 @@ Open a supported title and choose **Tools → Receive Virtual SMS...**. With the
 - On a WIPI handset with an implemented inbox, enter a virtual sender number and message. ARAM encodes the text in the handset's Korean encoding. The sender field accepts 1–12 digits and the message can occupy up to 255 encoded bytes. Games retrieve messages through their supported inbox API.
 - On a running GNEX32 title with an SMS callback, enter up to four unsigned event values. Decimal and `0x` hexadecimal values are accepted. These are the notification words exposed by Mobile C.
 
-The WIPI implementations cover KTF WIPI-C handset SMS, Java MSF message sockets, and the LGT Raptor Java bridge. The inbox and read cursor are included in save states. With Dragonroad and Nurse Tycoon 2, the product backend received an SMS from a second virtual number over localhost, saved the sender and original binary payload, and restored the slot. The tested game sequences did not open an in-game message screen.
+The WIPI implementations cover KTF WIPI-C handset SMS, Java MSF message sockets, and the LGT Raptor Java bridge. The inbox and read cursor are included in save states. Dragonroad and Nurse Tycoon 2 received two messages from another local handset during normal frame execution. Loading a saved state restored the sender and the original binary messages. A test WIPI-C game also reads the arriving sender and text through the handset API and draws them on its own screen. In Nurse Tycoon 2, **네트워크 → 공 선물받기** uses a separate BillSocket gift service.
+
+## KTF BREW Jinjja Janggi
+
+The original game's **네트웍 접속** and **랭킹 보기** menus use a KTF handset socket service. In a local trace with simulated DNS and connection callbacks, the network menu sent an 80-byte request and showed **공지조회중**. Selecting the ranking menu sent a distinct 72-byte request. The server replies and a playable online match are still unverified.
 
 ## WIPI and SKVM replacement HTTP servers
 

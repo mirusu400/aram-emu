@@ -77,6 +77,8 @@ type Backend struct {
 	smsRelay      virtualSMSRelay
 	smsMu         sync.Mutex
 	pendingSMS    pendingVirtualSMS
+	smsPollActive bool
+	nextSMSPoll   time.Time
 	// Experimental guest framebuffer override (widescreen). Zero keeps the
 	// device-native geometry. Applied when the next machine is created.
 	displayWidth  int
@@ -637,6 +639,10 @@ func (backend *Backend) ExecuteCommand(
 // RunFrame advances one guest presentation quantum while preserving the
 // product-level running intent across the core's deterministic frame yield.
 func (backend *Backend) RunFrame(ctx context.Context) error {
+	return backend.runFrame(ctx, false)
+}
+
+func (backend *Backend) runFrame(ctx context.Context, receiveSMS bool) error {
 	backend.operationMu.Lock()
 	defer backend.operationMu.Unlock()
 
@@ -663,6 +669,8 @@ func (backend *Backend) RunFrame(ctx context.Context) error {
 		if err := backend.persistSaveData(machine, backend.currentInputHash()); err != nil {
 			return backendError(frontend.FailureUnknown, err)
 		}
+	} else if receiveSMS {
+		backend.pollVirtualSMS()
 	}
 	return nil
 }

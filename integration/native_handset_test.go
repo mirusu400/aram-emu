@@ -20,7 +20,7 @@ func isolateHandsets(t *testing.T) {
 	for _, variable := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
 		t.Setenv(variable, root)
 	}
-	for _, variable := range []string{"ARAM_NETWORK_NUMBER", "ARAM_NETWORK_SERVER", "ARAM_RANKING_SERVER", "ARAM_RANKING_NUMBER", "ARAM_HTTP_ROUTES"} {
+	for _, variable := range []string{"ARAM_NETWORK_NUMBER", "ARAM_NETWORK_PROFILE", "ARAM_NETWORK_SERVER", "ARAM_RANKING_SERVER", "ARAM_RANKING_NUMBER", "ARAM_HTTP_ROUTES"} {
 		t.Setenv(variable, "")
 	}
 }
@@ -108,5 +108,48 @@ func TestNativeHandsetUsesConfiguredServerWithoutLocalStore(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "ARAM", "network")); !os.IsNotExist(err) {
 		t.Fatalf("unexpected local store: %v", err)
+	}
+}
+
+func TestNativeHandsetProfilesKeepOfflineMessagesAfterReversedLaunch(t *testing.T) {
+	isolateHandsets(t)
+	open := func(profile string) *NativeHandset {
+		t.Helper()
+		t.Setenv("ARAM_NETWORK_PROFILE", profile)
+		h := NewNativeHandset()
+		t.Cleanup(func() { _ = h.CloseNetwork() })
+		return h
+	}
+	a, b := open(""), open("")
+	for h, name := range map[*NativeHandset]string{a: "내 폰", b: "친구 폰"} {
+		if err := h.SelectVirtualHandsetProfile(name, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	anum, bnum := a.VirtualHandsetNumber(), b.VirtualHandsetNumber()
+	if err := a.CloseNetwork(); err != nil {
+		t.Fatal(err)
+	}
+	id := "00000000000000000000000000000007"
+	if err := b.smsRelay.SendSMS(id, anum, []byte("offline")); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.CloseNetwork(); err != nil {
+		t.Fatal(err)
+	}
+	b, a = open("친구 폰"), open("내 폰")
+	if b.VirtualHandsetNumber() != bnum || a.VirtualHandsetNumber() != anum {
+		t.Fatal("profile numbers changed on reversed launch")
+	}
+	if msg, err := b.smsRelay.PeekSMS(); err != nil || msg != nil {
+		t.Fatalf("wrong recipient: %v, %v", msg, err)
+	}
+	if msg, err := a.smsRelay.PeekSMS(); err != nil || msg == nil || msg.ID != id || msg.Sender != bnum {
+		t.Fatalf("offline message: %v, %v", msg, err)
+	}
+	t.Setenv("ARAM_NETWORK_NUMBER", "001")
+	explicit := open("내 폰")
+	if explicit.VirtualHandsetProfilesAvailable() || explicit.VirtualHandsetNumber() != "001" {
+		t.Fatal("explicit number did not override the profile")
 	}
 }
