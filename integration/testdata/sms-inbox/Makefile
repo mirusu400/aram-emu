@@ -1,6 +1,6 @@
-# Run "make fixture" here with arm-none-eabi-gcc 16.1.0 from devkitARM and a
+# Run "make fixture" here with arm-none-eabi-gcc, GNU make, Python 3, and a
 # sibling libwipi checkout at fce109db9c32580e9223b213e4237f6b3541d90a.
-# The product tests use inbox.zip directly and do not require a C toolchain.
+# The desktop tests share the resulting inbox.zip across platforms.
 LIBWIPI_ROOT ?= ../../../../libwipi
 PROFILE := ktf-samsung
 INSTALL_PROFILE := aram-ktf

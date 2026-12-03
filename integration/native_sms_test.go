@@ -23,7 +23,13 @@ func openSMSFrameGame(t *testing.T, h *NativeHandset, path string) frontend.Inpu
 	t.Cleanup(catalog.Close)
 	h.cheatStore.baseURL = catalog.URL
 	if path == "" {
+		path = os.Getenv("ARAM_SMS_FIXTURE")
+	}
+	if path == "" {
 		path = filepath.Join("testdata", "sms-inbox", "inbox.zip")
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			t.Skip("build the SMS test game with make -C integration/testdata/sms-inbox fixture")
+		}
 	}
 	info, err := h.Open(context.Background(), frontend.OpenRequest{Path: path})
 	if err != nil {

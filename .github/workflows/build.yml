@@ -151,10 +151,38 @@ jobs:
       networkd_sha: ${{ needs.resolve-components.outputs.networkd_sha }}
       test_runner_sha: ${{ needs.resolve-components.outputs.test_runner_sha }}
 
+  sms-fixture:
+    name: Build WIPI SMS test game
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: aram-emu
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: mirusu400/libwipi
+          ref: fce109db9c32580e9223b213e4237f6b3541d90a
+          path: libwipi
+          persist-credentials: false
+      - name: Compile the test game from source
+        working-directory: aram-emu/integration/testdata/sms-inbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y gcc-arm-none-eabi
+          make fixture
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wipi-sms-test-game
+          path: aram-emu/integration/testdata/sms-inbox/inbox.zip
+          if-no-files-found: error
+          retention-days: 1
+
   desktop:
     name: ${{ matrix.name }}
     needs:
       - resolve-components
+      - sms-fixture
     strategy:
       fail-fast: false
       matrix:
@@ -221,6 +249,12 @@ jobs:
             aram-frontend/go.sum
             aram-networkd/go.mod
 
+      - name: Get the compiled WIPI SMS test game
+        uses: actions/download-artifact@v8
+        with:
+          name: wipi-sms-test-game
+          path: aram-emu/integration/testdata/sms-inbox
+
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
         run: |
@@ -233,11 +267,15 @@ jobs:
       - name: Test
         if: runner.os != 'Linux'
         working-directory: aram-emu
+        env:
+          ARAM_SMS_FIXTURE: ${{ github.workspace }}/aram-emu/integration/testdata/sms-inbox/inbox.zip
         run: go test ./...
 
       - name: Test under Xvfb
         if: runner.os == 'Linux'
         working-directory: aram-emu
+        env:
+          ARAM_SMS_FIXTURE: ${{ github.workspace }}/aram-emu/integration/testdata/sms-inbox/inbox.zip
         run: xvfb-run -a go test ./...
 
       - name: Vet
