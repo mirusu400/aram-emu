@@ -278,6 +278,8 @@ jobs:
             -o "build/package/${{ matrix.executable }}" ./cmd/aram
           go build -trimpath -ldflags="-s -w" \
             -o "build/package/${{ matrix.probe }}" ./cmd/aram-probe
+          go build -trimpath -ldflags="-s -w" \
+            -o "build/package/aram-networkd$(go env GOEXE)" github.com/mirusu400/aram-authd/cmd/aram-networkd
           if [[ "${RUNNER_OS}" == "macOS" ]]; then
             app="build/package/ARAM.app"
             mkdir -p "${app}/Contents/MacOS" "${app}/Contents/Resources"
@@ -292,6 +294,8 @@ jobs:
             test -x build/package/aram
           fi
           cp README.md build/package/
+          mkdir -p build/package/docs
+          cp docs/virtual-network.md build/package/docs/
           {
             echo "aram-emu=${GITHUB_SHA}"
             echo "aram-core=${{ needs.resolve-components.outputs.core_sha }}"

@@ -13,11 +13,9 @@ import (
 	"path/filepath"
 	"time"
 
-	authd "github.com/mirusu400/aram-authd"
 	"github.com/mirusu400/aram-core/application"
 	aramcore "github.com/mirusu400/aram-core/core"
 	"github.com/mirusu400/aram-core/loader"
-	"github.com/mirusu400/aram-emu/carrier"
 	"github.com/mirusu400/aram-emu/internal/productconfig"
 	"github.com/mirusu400/aram-emu/internal/savefile"
 )
@@ -86,7 +84,6 @@ func New(config Config) *Core {
 		applicationFactory.KTFRunBudget = application.DefaultKTFHandsetRunBudget
 		applicationFactory.OutputSampleRate = defaultSampleRate
 		applicationFactory.OutputChannels = 2
-		applicationFactory.RaptorNet = carrier.AuthdRaptorNet(authd.Grant{})
 		productconfig.ConfigureVirtualNetwork(&applicationFactory)
 		factory = applicationFactory
 	}

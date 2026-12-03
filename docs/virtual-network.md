@@ -1,26 +1,32 @@
 # Virtual handset network
 
+## Localhost server
+
+Start `aram-networkd` from the desktop package in a directory where it can write its ranking database. On Windows use the following command.
+
+```powershell
+.\aram-networkd.exe -listen 127.0.0.1:17840 -db aram-rankings.json
+```
+
+In a second window in the package directory, start ARAM on that network.
+
+```powershell
+$env:ARAM_NETWORK_SERVER = 'http://127.0.0.1:17840'
+$env:ARAM_NETWORK_NUMBER = '09900000001'
+.\aram.exe
+```
+
+Give each player a different 1–12 digit number. An emulator without an override uses the daemon's default number, set with `-number`. The emulator obtains its profile on its first LGT carrier or shared ranking request. The daemon supplies the handset identity and stores scores. The emulator delivers LGT callbacks on the guest frame clock. A failed profile lookup can be retried on a later game request.
+
+For a source checkout, run `go run ./cmd/aram-networkd` from `aram-authd`, or use the compatible `go run ./cmd/aram-rankd` launcher from `aram-emu`. For LAN play, bind the server to its LAN address and use that address in the client URL. Run one daemon per database file.
+
 ## Rankings
 
-Welusia submits a clear time, requests the fastest times, and reads its own position. Priston Tale submits a level and experience total and reads its position. ARAM answers the supported game URLs in-process by default. Local rankings are part of the emulated machine's save state.
+Welusia submits a clear time and reads the fastest times and its position. Priston Tale submits a level and experience total and reads its position. By default ARAM handles these game URLs in-process and includes the local board in save states. Networkd persists shared scores across restarts, independently of emulator save states.
 
-To share scores between players, run the ranking server from the product repository.
+Existing ranking-only setups can keep using `ARAM_RANKING_SERVER` and `ARAM_RANKING_NUMBER`. An explicit ranking server overrides Networkd for scores. Unset both server variables to use the local board. Explicit `ARAM_HTTP_ROUTES` take priority for their mapped game origins.
 
-```powershell
-go run ./cmd/aram-rankd -listen 127.0.0.1:17840 -db rankings.json
-```
-
-In another PowerShell window, set the server and a virtual handset number before launching ARAM.
-
-```powershell
-$env:ARAM_RANKING_SERVER = 'http://127.0.0.1:17840'
-$env:ARAM_RANKING_NUMBER = '09900000001'
-go run ./cmd/aram
-```
-
-Give each player a different virtual number of 1–12 digits. Welusia uses that number on the scoreboard. If the setting is omitted, the game supplies its handset identity, which can be identical on multiple emulator instances. For LAN play, use the server machine's LAN address in both the listen address and the client URL. Run one server per database file. The server persists personal bests across restarts. Loading an emulator save state leaves shared scores on the server. Removing `ARAM_RANKING_SERVER` selects the local board for the next launch.
-
-Three SKT Welusia instances loaded by the product factory registered scores over HTTP. Two used the ranking server setting. A third used an exact HTTP route and parsed all three rows with the original Java client. The Priston Tale check runs the original JAR ranking method. The archived package used for that check lacks its WMR file. The WIPI-C HTTP and KTF MSF HTTP adapters have been tested through their guest APIs with synthetic requests.
+The Welusia integration test loads three SKT instances. Two use Networkd and a third uses an exact HTTP route. The test checks all three rows using the game's original Java client. The Priston Tale test runs the original JAR ranking method. Its archived package lacks the WMR file. The WIPI-C HTTP and KTF MSF HTTP tests exercise their guest APIs with synthetic requests.
 
 ## Incoming SMS
 

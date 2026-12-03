@@ -19,10 +19,9 @@ func NewRankingExchange(server, number string) (shared.RankingExchange, error) {
 	if server == "" {
 		return nil, nil
 	}
-	base, err := url.Parse(server)
-	if err != nil || (base.Scheme != "http" && base.Scheme != "https") ||
-		base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" {
-		return nil, errors.New("ARAM_RANKING_SERVER requires an HTTP or HTTPS base URL")
+	base, err := serviceBaseURL(server)
+	if err != nil {
+		return nil, err
 	}
 	if number != "" && (len(number) > 12 || strings.Trim(number, "0123456789") != "") {
 		return nil, errors.New("ARAM_RANKING_NUMBER must contain 1 to 12 digits")
@@ -72,6 +71,7 @@ func NewRankingExchange(server, number string) (shared.RankingExchange, error) {
 		if method == http.MethodPost {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
+		setRouteFetchPolicy(req)
 		resp, err := client.Do(req)
 		if err != nil {
 			return http.StatusServiceUnavailable, nil
@@ -84,4 +84,13 @@ func NewRankingExchange(server, number string) (shared.RankingExchange, error) {
 		}
 		return int32(resp.StatusCode), reply
 	}, nil
+}
+
+func serviceBaseURL(server string) (*url.URL, error) {
+	base, err := url.Parse(server)
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") ||
+		base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" {
+		return nil, errors.New("virtual network server requires an HTTP or HTTPS base URL")
+	}
+	return base, nil
 }

@@ -8,7 +8,6 @@ import (
 
 	authd "github.com/mirusu400/aram-authd"
 	"github.com/mirusu400/aram-core/application"
-	shared "github.com/mirusu400/aram-core/runtime"
 	"github.com/mirusu400/aram-emu/carrier"
 )
 
@@ -20,15 +19,32 @@ func ApplicationFactory() application.Factory {
 	factory.FrameRunBudget = application.DefaultHandsetRunBudget
 	factory.RaptorFrameRunBudget = application.DefaultRaptorFrameRunBudget
 	factory.KTFRunBudget = application.DefaultKTFHandsetRunBudget
-	factory.RaptorNet = carrier.AuthdRaptorNet(authd.Grant{})
 	ConfigureVirtualNetwork(&factory)
 	return factory
 }
 
-// ConfigureVirtualNetwork installs the same optional HTTP services on the
-// desktop and libretro factories without changing their execution budgets.
+// ConfigureVirtualNetwork installs the virtual carrier and HTTP services for each host.
 func ConfigureVirtualNetwork(factory *application.Factory) {
-	factory.RankingExchange = rankingExchange()
+	factory.RaptorNet = carrier.AuthdRaptorNet(authd.Grant{})
+	factory.RankingExchange = nil
+	if server := os.Getenv("ARAM_NETWORK_SERVER"); server != "" {
+		session, err := carrier.NewNetworkSession(server, os.Getenv("ARAM_NETWORK_NUMBER"))
+		if err != nil {
+			log.Printf("ARAM_NETWORK_SERVER: %v", err)
+			factory.RankingExchange = unavailableRanking
+		} else {
+			factory.RaptorNet = carrier.AuthdRaptorNet(session)
+			factory.RankingExchange = session.Ranking
+		}
+	}
+	if server := os.Getenv("ARAM_RANKING_SERVER"); server != "" {
+		exchange, err := carrier.NewRankingExchange(server, os.Getenv("ARAM_RANKING_NUMBER"))
+		if err != nil {
+			log.Printf("ARAM_RANKING_SERVER: %v", err)
+			exchange = unavailableRanking
+		}
+		factory.RankingExchange = exchange
+	}
 	routes, err := carrier.NewHTTPRoutes(os.Getenv("ARAM_HTTP_ROUTES"))
 	if err != nil {
 		log.Print(err)
@@ -36,11 +52,4 @@ func ConfigureVirtualNetwork(factory *application.Factory) {
 	factory.HTTPRoutes = routes
 }
 
-func rankingExchange() shared.RankingExchange {
-	exchange, err := carrier.NewRankingExchange(os.Getenv("ARAM_RANKING_SERVER"), os.Getenv("ARAM_RANKING_NUMBER"))
-	if err != nil {
-		log.Print(err)
-		return func(string, string, []byte) (int32, []byte) { return 503, nil }
-	}
-	return exchange
-}
+func unavailableRanking(string, string, []byte) (int32, []byte) { return 503, nil }

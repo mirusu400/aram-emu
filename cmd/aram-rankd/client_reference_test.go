@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/mirusu400/aram-authd/networkd"
 	"github.com/mirusu400/aram-core/core"
 	"github.com/mirusu400/aram-core/skvm"
 	"github.com/mirusu400/aram-emu/internal/productconfig"
@@ -31,7 +32,7 @@ func TestSharedServerWithWelusiaGuests(t *testing.T) {
 	if fmt.Sprintf("%x", sha256.Sum256(b)) != digest {
 		t.Fatal("unsupported fixture hash")
 	}
-	server, err := openRankingServer(filepath.Join(t.TempDir(), "scores.json"))
+	server, err := networkd.New(filepath.Join(t.TempDir(), "scores.json"), "09900000001")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +44,8 @@ func TestSharedServerWithWelusiaGuests(t *testing.T) {
 		server.ServeHTTP(w, r)
 	}))
 	defer legacy.Close()
-	t.Setenv("ARAM_RANKING_SERVER", httpd.URL)
+	t.Setenv("ARAM_NETWORK_SERVER", httpd.URL)
+	t.Setenv("ARAM_RANKING_SERVER", "")
 	t.Setenv("ARAM_HTTP_ROUTES", "")
 	ctx := context.Background()
 	for i, number := range []string{"09900000001", "09900000002", ""} {
@@ -51,7 +53,7 @@ func TestSharedServerWithWelusiaGuests(t *testing.T) {
 			t.Setenv("ARAM_HTTP_ROUTES", "http://wrs.welus.com="+legacy.URL)
 			t.Setenv("ARAM_RANKING_SERVER", "http://127.0.0.1:0")
 		}
-		t.Setenv("ARAM_RANKING_NUMBER", number)
+		t.Setenv("ARAM_NETWORK_NUMBER", number)
 		factory := productconfig.ApplicationFactory()
 		m, err := factory.Create(ctx, core.Source{Name: "welusia.zip", SHA256: digest, ReaderAt: bytes.NewReader(b), Size: int64(len(b))})
 		if err != nil {
