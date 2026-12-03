@@ -25,7 +25,7 @@ class ComponentPromotionTest(unittest.TestCase):
         self.manifest = {
             "core": "1" * 40,
             "frontend": "2" * 40,
-            "authd": "3" * 40,
+            "networkd": "3" * 40,
             "ebiten": "4" * 40,
             "test_runner": "5" * 40,
         }

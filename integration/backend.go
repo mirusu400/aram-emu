@@ -25,6 +25,7 @@ import (
 	"github.com/mirusu400/aram-emu/internal/productconfig"
 	"github.com/mirusu400/aram-emu/internal/savefile"
 	"github.com/mirusu400/aram-frontend/frontend"
+	"github.com/mirusu400/aram-networkd/client"
 )
 
 const (
@@ -72,7 +73,10 @@ type Backend struct {
 	// Protected by operationMu, together with guest execution and lifecycle.
 	memorySession uint64
 	memoryTool    memoryToolState
-	network       hostNetwork
+	network       client.TCPTransport
+	smsRelay      virtualSMSRelay
+	smsMu         sync.Mutex
+	pendingSMS    pendingVirtualSMS
 	// Experimental guest framebuffer override (widescreen). Zero keeps the
 	// device-native geometry. Applied when the next machine is created.
 	displayWidth  int
@@ -80,10 +84,15 @@ type Backend struct {
 }
 
 func NewBackend(factory aramcore.Factory) *Backend {
+	var relay virtualSMSRelay
 	if factory == nil {
-		factory = productconfig.ApplicationFactory()
+		configured, session := productconfig.ApplicationFactoryWithSession()
+		factory = configured
+		if session != nil {
+			relay = session
+		}
 	}
-	backend := &Backend{factory: factory, cheatStore: newCheatCatalogStore()}
+	backend := &Backend{factory: factory, smsRelay: relay, cheatStore: newCheatCatalogStore()}
 	// Experimental widescreen: a dev-only env default for the guest framebuffer
 	// geometry. The frontend's Experiments panel overrides this at runtime via
 	// ConfigureDisplay; both flow through factoryForCreate.
@@ -229,12 +238,12 @@ func (backend *Backend) OpenWithProgress(
 		return info, backendError(frontend.FailureUnknown, err)
 	}
 
-	backend.network.close()
-	backend.network.routes = routes
+	backend.network.SetRoutes(routes)
 	backend.mu.Lock()
 	oldMachine := backend.machine
 	oldFile := backend.sourceFile
 	backend.machine = machine
+	backend.pendingSMS = pendingVirtualSMS{}
 	backend.sourceFile = sourceFile
 	backend.source = source
 	backend.input = info
@@ -544,7 +553,7 @@ func (backend *Backend) ExecuteCommand(
 	switch request.Command {
 	case frontend.CommandStart:
 		if machine.State() == aramcore.StateStopped {
-			backend.network.close()
+			backend.network.Close()
 			backend.invalidateMemoryTool()
 			// The guest ended (for example a first-run Clet's MC_knlExit).
 			// Re-bootstrap it — preserving the title's writable storage — so
@@ -578,7 +587,7 @@ func (backend *Backend) ExecuteCommand(
 		backend.setRunRequested(false)
 		err = machine.Stop()
 		if err == nil || machine.State() == aramcore.StateFaulted {
-			backend.network.close()
+			backend.network.Close()
 		}
 		if err == nil {
 			err = backend.persistSaveData(machine, backend.currentInputHash())
@@ -591,7 +600,7 @@ func (backend *Backend) ExecuteCommand(
 		persistErr := backend.persistSaveData(machine, backend.currentInputHash())
 		resetErr := machine.Reset(ctx)
 		if resetErr == nil || machine.State() == aramcore.StateFaulted {
-			backend.network.close()
+			backend.network.Close()
 		}
 		err = errors.Join(persistErr, resetErr)
 	case frontend.CommandFrame:
@@ -609,7 +618,7 @@ func (backend *Backend) ExecuteCommand(
 		// machine is unchanged and it is safe to keep running.
 		resume := backend.runningRequested()
 		if err = backend.loadState(request.Slot); err == nil {
-			backend.network.close()
+			backend.network.Close()
 			backend.setRunRequested(resume && machineCanContinue(machine.State()))
 		}
 	default:
@@ -657,7 +666,7 @@ func (backend *Backend) RunFrame(ctx context.Context) error {
 func (backend *Backend) stepFrame(ctx context.Context, machine aramcore.Machine) error {
 	if err := machine.StepFrame(ctx); err != nil {
 		if machine.State() == aramcore.StateFaulted {
-			backend.network.close()
+			backend.network.Close()
 		}
 		return err
 	}
@@ -1086,9 +1095,10 @@ func (backend *Backend) Close() error {
 			return err
 		}
 	}
-	backend.network.close()
+	backend.network.Close()
 	backend.mu.Lock()
 	backend.machine = nil
+	backend.pendingSMS = pendingVirtualSMS{}
 	backend.sourceFile = nil
 	backend.source = aramcore.Source{}
 	backend.input = frontend.InputInfo{}
@@ -1155,6 +1165,13 @@ func (backend *Backend) saveState(slot int) error {
 		InputSHA256: backend.input.SHA256,
 		ProfileID:   backend.input.ProfileID,
 		Backend:     backend.BackendName(),
+	}
+	if pending := backend.pendingSMS; pending.sequence != 0 {
+		if outbox, ok := machine.(aramcore.ExternalRequestMachine); ok {
+			if head := outbox.ExternalRequests(); len(head) != 0 && head[0].Sequence == pending.sequence {
+				header.OutgoingSMS = &pending.savedSMSAttempt
+			}
+		}
 	}
 	headerData, err := json.Marshal(header)
 	if err != nil {
@@ -1241,7 +1258,11 @@ func (backend *Backend) loadState(slot int) error {
 	if err := backend.validateStateHeader(header); err != nil {
 		return err
 	}
-	return machine.LoadState(file)
+	if err := machine.LoadState(file); err != nil {
+		return err
+	}
+	backend.restoreSMSAttempt(header.OutgoingSMS)
+	return nil
 }
 
 func (backend *Backend) statePath(slot int) (string, error) {
@@ -1283,15 +1304,16 @@ func (backend *Backend) validateStateHeader(header stateHeader) error {
 	case header.Backend != backend.BackendName():
 		return errors.New("state belongs to a different backend")
 	default:
-		return nil
+		return header.OutgoingSMS.validate()
 	}
 }
 
 type stateHeader struct {
-	Schema      int    `json:"schema"`
-	InputSHA256 string `json:"input_sha256"`
-	ProfileID   string `json:"profile_id"`
-	Backend     string `json:"backend"`
+	Schema      int              `json:"schema"`
+	InputSHA256 string           `json:"input_sha256"`
+	ProfileID   string           `json:"profile_id"`
+	Backend     string           `json:"backend"`
+	OutgoingSMS *savedSMSAttempt `json:"outgoing_sms,omitempty"`
 }
 
 func replaceFileCrashSafely(temporaryPath, targetPath string) error {

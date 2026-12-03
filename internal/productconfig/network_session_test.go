@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/mirusu400/aram-authd/networkd"
 	"github.com/mirusu400/aram-core/netauth"
+	"github.com/mirusu400/aram-networkd/server"
 )
 
 type handsetMemory struct {
@@ -24,7 +24,7 @@ func (m *handsetMemory) WriteBytes(address uint32, data []byte) error {
 }
 
 func TestProductHandsetAndRankingsShareSession(t *testing.T) {
-	handler, err := networkd.New(filepath.Join(t.TempDir(), "ranks.json"), "0991")
+	handler, err := server.New(filepath.Join(t.TempDir(), "ranks.json"), "0991")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,5 +61,16 @@ func TestProductHandsetAndRankingsShareSession(t *testing.T) {
 		if codeHTTP != 200 || !strings.Contains(string(board), "|"+number+"|120") || !strings.Contains(string(board), "|0991|120") || sessions.Load() != int32(i+1) {
 			t.Fatalf("board=%q status=%d handset lookups=%d", board, codeHTTP, sessions.Load())
 		}
+	}
+}
+
+func TestInvalidNetworkServerReportsUnavailableCarrier(t *testing.T) {
+	t.Setenv("ARAM_NETWORK_SERVER", "://")
+	factory := ApplicationFactory()
+	if got, handled := factory.RaptorNet.Handle(netauth.Call{Ordinal: 238}, nil); !handled || got != ^uint32(0) {
+		t.Fatalf("invalid daemon configuration yielded carrier status %d, handled %v", got, handled)
+	}
+	if _, handled := factory.RaptorNet.Handle(netauth.Call{Ordinal: 999}, nil); handled {
+		t.Fatal("unknown carrier ordinal was handled")
 	}
 }

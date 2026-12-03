@@ -1,9 +1,9 @@
 package integration
 
 import (
-	authd "github.com/mirusu400/aram-authd"
 	"github.com/mirusu400/aram-core/netauth"
 	"github.com/mirusu400/aram-emu/carrier"
+	authd "github.com/mirusu400/aram-networkd"
 )
 
 // AuthdRaptorNet remains the integration package compatibility entry point.

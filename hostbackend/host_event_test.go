@@ -12,7 +12,47 @@ import (
 
 	"github.com/mirusu400/aram-emu/integration"
 	"github.com/mirusu400/aram-frontend/frontend"
+	"github.com/mirusu400/aram-networkd/client"
+	"github.com/mirusu400/aram-networkd/server"
 )
+
+type virtualSMSAdapter struct {
+	recordingAdapter
+	sent uint64
+}
+
+func (*virtualSMSAdapter) VirtualSMSRelayAvailable() bool   { return true }
+func (*virtualSMSAdapter) ReceiveVirtualSMS() (bool, error) { return true, nil }
+func (a *virtualSMSAdapter) SendVirtualSMS(sequence uint64) error {
+	a.sent = sequence
+	a.ClearExternalRequests(sequence)
+	return nil
+}
+
+func TestVirtualSMSRelayUsesCurrentAdapterAndTranslatedHead(t *testing.T) {
+	app := &virtualSMSAdapter{}
+	app.requests = []frontend.ExternalRequest{{Sequence: 91, Kind: frontend.ExternalRequestSMS, Target: "123", Data: []byte("hi")}}
+	b := newBackend(app, &plainAdapter{})
+	queue := b.ExternalRequests()
+	if len(queue) != 1 || queue[0].Sequence == 91 || !b.VirtualSMSRelayAvailable() {
+		t.Fatalf("relay queue = %+v", queue)
+	}
+	if err := b.SendVirtualSMS(queue[0].Sequence); err != nil || app.sent != 91 {
+		t.Fatalf("sent sequence=%d err=%v", app.sent, err)
+	}
+	if err := b.SendVirtualSMS(queue[0].Sequence); err == nil {
+		t.Fatal("stale token accepted")
+	}
+	if _, err := b.Open(context.Background(), frontend.OpenRequest{Firmware: true}); err != nil {
+		t.Fatal(err)
+	}
+	if b.VirtualSMSRelayAvailable() {
+		t.Fatal("relay leaked from application to firmware")
+	}
+	if yes, err := b.ReceiveVirtualSMS(); yes || !errors.Is(err, frontend.ErrHostEventUnsupported) {
+		t.Fatalf("unsupported firmware receive = %v, %v", yes, err)
+	}
+}
 
 func TestSMSUnsupportedOnPlainAndFirmwareAdapters(t *testing.T) {
 	backend := newBackend(&plainAdapter{}, &plainAdapter{})
@@ -48,6 +88,14 @@ func TestReferenceSMSInboxThroughProduct(t *testing.T) {
 	catalog := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(catalog.Close)
 	t.Setenv("ARAM_CHEAT_DATABASE", catalog.URL)
+	handler, err := server.New(filepath.Join(temporary, "rankings.json"), "0992")
+	if err != nil {
+		t.Fatal(err)
+	}
+	network := httptest.NewServer(handler)
+	t.Cleanup(network.Close)
+	t.Setenv("ARAM_NETWORK_SERVER", network.URL)
+	t.Setenv("ARAM_NETWORK_NUMBER", "0992")
 	backend := NewBackend(Options{System: DefaultSystemOptions()})
 	t.Cleanup(func() { _ = backend.Close() })
 	root := filepath.Join(temporary, "states")
@@ -80,6 +128,17 @@ func TestReferenceSMSInboxThroughProduct(t *testing.T) {
 	if err := backend.ReceiveTextSMS(sender, "ARAM SMS 가"); err != nil {
 		t.Fatal(err)
 	}
+	peer, err := client.NewNetworkSession(network.URL, "0991")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wireBody := []byte{0, 0xb0, 0xa1, 0xff}
+	if err := peer.SendSMS("00000000000000000000000000000001", "0992", wireBody); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := backend.ReceiveVirtualSMS(); !got || err != nil {
+		t.Fatalf("network SMS = %v, %v", got, err)
+	}
 	if err := backend.Execute(ctx, frontend.CommandSaveState); err != nil {
 		t.Fatal(err)
 	}
@@ -90,11 +149,11 @@ func TestReferenceSMSInboxThroughProduct(t *testing.T) {
 	// The core stores each sender followed by the one-byte payload length
 	// and the handset bytes. 가 encodes as B0 A1 in EUC-KR.
 	entry := []byte(sender + "\x0bARAM SMS \xb0\xa1")
-	if !bytes.Contains(state, entry) {
+	if !bytes.Contains(state, entry) || !bytes.Contains(state, append([]byte("0991\x04"), wireBody...)) {
 		t.Fatalf("%s saved state is missing the delivered sender/body pair", info.ProfileID)
 	}
 	if err := backend.Execute(ctx, frontend.CommandLoadState); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%s saved the sender and EUC-KR body and restored the inbox state", info.ProfileID)
+	t.Logf("%s saved both the manual and Networkd messages and restored the inbox state", info.ProfileID)
 }

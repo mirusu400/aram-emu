@@ -1,7 +1,7 @@
 {
-  "core": "6fdb7699e91d1e969c1abb10851e5e1348447943",
-  "frontend": "9a9e0df783187ac34fdee35b0bc24b9354ec49fb",
-  "authd": "8602fb144d86b47b93f1e20e12ccf11c95f8980b",
+  "core": "d58556814e49b8adb486d457d7f26eaff0d81c38",
+  "frontend": "4bdd9564d98473a166f163c4037af58ed2caecdc",
+  "networkd": "6c14daf97f94aa7396eab6cf14020625fee0cccc",
   "ebiten": "4701562e10e0a227e517965c6b8e587dc2ab66eb",
-  "test_runner": "4206f636acc56239da8819ce1dad2f8a118a5f17"
+  "test_runner": "2b1e1ca72804eff5802678d9dae60995c81954d0"
 }

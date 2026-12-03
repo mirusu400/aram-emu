@@ -183,7 +183,7 @@ func TestNetworkResetClosesPeerOnlyAfterCoreAcceptsReset(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := backend.Execute(ctx, frontend.CommandReset); err == nil || backend.network.peer == nil {
+	if err := backend.Execute(ctx, frontend.CommandReset); err == nil || !backend.network.Active() {
 		t.Fatal("rejected reset released the active connection")
 	}
 	if err := backend.Execute(context.Background(), frontend.CommandReset); err != nil {
@@ -192,7 +192,7 @@ func TestNetworkResetClosesPeerOnlyAfterCoreAcceptsReset(t *testing.T) {
 	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Read(make([]byte, 1)); err != io.EOF || backend.network.peer != nil {
+	if _, err := conn.Read(make([]byte, 1)); err != io.EOF || backend.network.Active() {
 		t.Fatalf("reset left a live connection: %v", err)
 	}
 }

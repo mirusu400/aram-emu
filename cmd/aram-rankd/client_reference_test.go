@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/mirusu400/aram-authd/networkd"
 	"github.com/mirusu400/aram-core/core"
 	"github.com/mirusu400/aram-core/skvm"
 	"github.com/mirusu400/aram-emu/internal/productconfig"
+	"github.com/mirusu400/aram-networkd/server"
 )
 
 // With the original archive, verify the product factory, HTTP bridge, disk
@@ -32,16 +32,16 @@ func TestSharedServerWithWelusiaGuests(t *testing.T) {
 	if fmt.Sprintf("%x", sha256.Sum256(b)) != digest {
 		t.Fatal("unsupported fixture hash")
 	}
-	server, err := networkd.New(filepath.Join(t.TempDir(), "scores.json"), "09900000001")
+	handler, err := server.New(filepath.Join(t.TempDir(), "scores.json"), "09900000001")
 	if err != nil {
 		t.Fatal(err)
 	}
-	httpd := httptest.NewServer(server)
+	httpd := httptest.NewServer(handler)
 	defer httpd.Close()
 	// A separately hosted replacement can expose the game's original paths.
 	legacy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/v1/wrs.welus.com" + r.URL.Path
-		server.ServeHTTP(w, r)
+		handler.ServeHTTP(w, r)
 	}))
 	defer legacy.Close()
 	t.Setenv("ARAM_NETWORK_SERVER", httpd.URL)

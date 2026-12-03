@@ -35,3 +35,42 @@ func (b *Backend) ReceiveHostEvent(event frontend.HostEvent) error {
 	}
 	return receiver.ReceiveHostEvent(event)
 }
+
+func (b *Backend) VirtualSMSRelayAvailable() bool {
+	b.externalRequestMu.Lock()
+	defer b.externalRequestMu.Unlock()
+	relay, ok := b.active.(frontend.VirtualSMSRelayBackend)
+	return b.externalRequestOpens == 0 && ok && relay.VirtualSMSRelayAvailable()
+}
+
+func (b *Backend) SendVirtualSMS(sequence uint64) error {
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	b.externalRequestMu.Lock()
+	observed, found := b.externalRequestObservations[sequence]
+	relay, ok := b.active.(frontend.VirtualSMSRelayBackend)
+	current := found && observed.source.firmware == b.activeFirmware && b.externalRequestOpens == 0
+	b.externalRequestMu.Unlock()
+	if !ok || !current {
+		return frontend.ErrHostEventUnsupported
+	}
+	if err := relay.SendVirtualSMS(observed.source.sequence); err != nil {
+		return err
+	}
+	b.externalRequestMu.Lock()
+	defer b.externalRequestMu.Unlock()
+	b.pruneExternalRequestTokensLocked(observed.source.firmware, observed.target.ExternalRequests())
+	return nil
+}
+
+func (b *Backend) ReceiveVirtualSMS() (bool, error) {
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	b.externalRequestMu.Lock()
+	relay, ok := b.active.(frontend.VirtualSMSRelayBackend)
+	b.externalRequestMu.Unlock()
+	if !ok {
+		return false, frontend.ErrHostEventUnsupported
+	}
+	return relay.ReceiveVirtualSMS()
+}

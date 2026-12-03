@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	authd "github.com/mirusu400/aram-authd"
 	"github.com/mirusu400/aram-core/application"
 	machinecore "github.com/mirusu400/aram-core/core"
 	"github.com/mirusu400/aram-core/netauth"
+	authd "github.com/mirusu400/aram-networkd"
 )
 
 // netMemStub is a tiny netauth.Memory for the forwarding test.

@@ -12,7 +12,7 @@ on:
       frontend_sha:
         required: true
         type: string
-      authd_sha:
+      networkd_sha:
         required: true
         type: string
       test_runner_sha:
@@ -42,11 +42,11 @@ jobs:
           PRODUCT_SHA: ${{ inputs.product_sha }}
           CORE_SHA: ${{ inputs.core_sha }}
           FRONTEND_SHA: ${{ inputs.frontend_sha }}
-          AUTHD_SHA: ${{ inputs.authd_sha }}
+          NETWORKD_SHA: ${{ inputs.networkd_sha }}
           TEST_RUNNER_SHA: ${{ inputs.test_runner_sha }}
         run: |
           for revision in "${PRODUCT_SHA}" "${CORE_SHA}" "${FRONTEND_SHA}" \
-              "${AUTHD_SHA}" "${TEST_RUNNER_SHA}"; do
+              "${NETWORKD_SHA}" "${TEST_RUNNER_SHA}"; do
             [[ "${revision}" =~ ^[0-9a-f]{40}$ ]]
           done
 
@@ -73,12 +73,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ inputs.authd_sha }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ inputs.networkd_sha }}
+          path: aram-networkd
           persist-credentials: false
 
       - name: Check out test runner
@@ -98,7 +98,7 @@ jobs:
             aram-emu/go.work.sum
             aram-core/go.sum
             aram-frontend/go.sum
-            aram-authd/go.sum
+            aram-networkd/go.mod
 
       - uses: actions/setup-python@v6
         with:
@@ -113,6 +113,14 @@ jobs:
             libasound2-dev pkg-config xvfb
 
       # Keep the ownership checks ordered, before the complete black-box authority.
+      - name: Network daemon tests and vet
+        working-directory: aram-networkd
+        env:
+          GOWORK: "off"
+        run: |
+          go test -count=1 ./...
+          go vet ./...
+
       - name: Core tests and vet
         working-directory: aram-core
         run: |

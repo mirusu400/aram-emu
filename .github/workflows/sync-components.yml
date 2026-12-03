@@ -28,7 +28,7 @@ jobs:
       product_sha: ${{ steps.components.outputs.product_sha }}
       core_sha: ${{ steps.components.outputs.core_sha }}
       frontend_sha: ${{ steps.components.outputs.frontend_sha }}
-      authd_sha: ${{ steps.components.outputs.authd_sha }}
+      networkd_sha: ${{ steps.components.outputs.networkd_sha }}
       test_runner_sha: ${{ steps.components.outputs.test_runner_sha }}
     steps:
       - uses: actions/checkout@v6
@@ -48,15 +48,15 @@ jobs:
           frontend_main="$(gh api repos/mirusu400/aram-frontend/commits/main --jq '.sha')"
           current_core="$(jq -er '.core' product-components.json)"
           current_frontend="$(jq -er '.frontend' product-components.json)"
-          authd_sha="$(jq -er '.authd' product-components.json)"
+          networkd_sha="$(jq -er '.networkd' product-components.json)"
           test_runner_sha="$(jq -er '.test_runner' product-components.json)"
-          for revision in "${core_sha}" "${frontend_sha}" "${core_main}" "${frontend_main}" "${authd_sha}" "${test_runner_sha}"; do
+          for revision in "${core_sha}" "${frontend_sha}" "${core_main}" "${frontend_main}" "${networkd_sha}" "${test_runner_sha}"; do
             [[ "${revision}" =~ ^[0-9a-f]{40}$ ]]
           done
           echo "product_sha=$(git rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
           echo "core_sha=${core_sha}" >> "${GITHUB_OUTPUT}"
           echo "frontend_sha=${frontend_sha}" >> "${GITHUB_OUTPUT}"
-          echo "authd_sha=${authd_sha}" >> "${GITHUB_OUTPUT}"
+          echo "networkd_sha=${networkd_sha}" >> "${GITHUB_OUTPUT}"
           echo "test_runner_sha=${test_runner_sha}" >> "${GITHUB_OUTPUT}"
           if [[ "${core_sha}" != "${core_main}" ||
                 "${frontend_sha}" != "${frontend_main}" ]]; then
@@ -82,7 +82,7 @@ jobs:
       product_sha: ${{ needs.prepare.outputs.product_sha }}
       core_sha: ${{ needs.prepare.outputs.core_sha }}
       frontend_sha: ${{ needs.prepare.outputs.frontend_sha }}
-      authd_sha: ${{ needs.prepare.outputs.authd_sha }}
+      networkd_sha: ${{ needs.prepare.outputs.networkd_sha }}
       test_runner_sha: ${{ needs.prepare.outputs.test_runner_sha }}
 
   promote:

@@ -13,8 +13,8 @@ on:
       frontend_ref:
         description: aram-frontend override (blank uses product-components.json)
         required: false
-      authd_ref:
-        description: aram-authd override (blank uses product-components.json)
+      networkd_ref:
+        description: aram-networkd override (blank uses product-components.json)
         required: false
       ebiten_ref:
         description: ebiten fork override for the RG DS build (blank uses product-components.json)
@@ -45,7 +45,7 @@ jobs:
     outputs:
       core_sha: ${{ steps.revisions.outputs.core_sha }}
       frontend_sha: ${{ steps.revisions.outputs.frontend_sha }}
-      authd_sha: ${{ steps.revisions.outputs.authd_sha }}
+      networkd_sha: ${{ steps.revisions.outputs.networkd_sha }}
       ebiten_sha: ${{ steps.revisions.outputs.ebiten_sha }}
       test_runner_sha: ${{ steps.revisions.outputs.test_runner_sha }}
     steps:
@@ -62,29 +62,29 @@ jobs:
         env:
           CORE_REF_OVERRIDE: ${{ inputs.core_ref }}
           FRONTEND_REF_OVERRIDE: ${{ inputs.frontend_ref }}
-          AUTHD_REF_OVERRIDE: ${{ inputs.authd_ref }}
+          NETWORKD_REF_OVERRIDE: ${{ inputs.networkd_ref }}
           EBITEN_REF_OVERRIDE: ${{ inputs.ebiten_ref }}
         run: |
-          for component in core frontend authd ebiten test_runner; do
+          for component in core frontend networkd ebiten test_runner; do
             locked_ref="$(jq -er --arg component "${component}" '.[$component]' product-components.json)"
             [[ "${locked_ref}" =~ ^[0-9a-f]{40}$ ]]
           done
           core_ref="${CORE_REF_OVERRIDE:-$(jq -r '.core' product-components.json)}"
           frontend_ref="${FRONTEND_REF_OVERRIDE:-$(jq -r '.frontend' product-components.json)}"
-          authd_ref="${AUTHD_REF_OVERRIDE:-$(jq -r '.authd' product-components.json)}"
+          networkd_ref="${NETWORKD_REF_OVERRIDE:-$(jq -r '.networkd' product-components.json)}"
           ebiten_ref="${EBITEN_REF_OVERRIDE:-$(jq -r '.ebiten' product-components.json)}"
           test_runner_ref="$(jq -er '.test_runner' product-components.json)"
           test -n "${core_ref}"
           test "${core_ref}" != "null"
           test -n "${frontend_ref}"
           test "${frontend_ref}" != "null"
-          test -n "${authd_ref}"
-          test "${authd_ref}" != "null"
+          test -n "${networkd_ref}"
+          test "${networkd_ref}" != "null"
           test -n "${ebiten_ref}"
           test "${ebiten_ref}" != "null"
           echo "core_ref=${core_ref}" >> "${GITHUB_OUTPUT}"
           echo "frontend_ref=${frontend_ref}" >> "${GITHUB_OUTPUT}"
-          echo "authd_ref=${authd_ref}" >> "${GITHUB_OUTPUT}"
+          echo "networkd_ref=${networkd_ref}" >> "${GITHUB_OUTPUT}"
           echo "ebiten_ref=${ebiten_ref}" >> "${GITHUB_OUTPUT}"
           echo "test_runner_ref=${test_runner_ref}" >> "${GITHUB_OUTPUT}"
 
@@ -104,12 +104,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ steps.requested.outputs.authd_ref }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ steps.requested.outputs.networkd_ref }}
+          path: aram-networkd
           persist-credentials: false
 
       - name: Check out ebiten fork
@@ -127,7 +127,7 @@ jobs:
         run: |
           echo "core_sha=$(git -C aram-core rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
           echo "frontend_sha=$(git -C aram-frontend rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
-          echo "authd_sha=$(git -C aram-authd rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
+          echo "networkd_sha=$(git -C aram-networkd rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
           echo "ebiten_sha=$(git -C ebiten rev-parse HEAD)" >> "${GITHUB_OUTPUT}"
           echo "test_runner_sha=${TEST_RUNNER_SHA}" >> "${GITHUB_OUTPUT}"
         env:
@@ -148,7 +148,7 @@ jobs:
       product_sha: ${{ github.sha }}
       core_sha: ${{ needs.resolve-components.outputs.core_sha }}
       frontend_sha: ${{ needs.resolve-components.outputs.frontend_sha }}
-      authd_sha: ${{ needs.resolve-components.outputs.authd_sha }}
+      networkd_sha: ${{ needs.resolve-components.outputs.networkd_sha }}
       test_runner_sha: ${{ needs.resolve-components.outputs.test_runner_sha }}
 
   desktop:
@@ -202,12 +202,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ needs.resolve-components.outputs.authd_sha }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ needs.resolve-components.outputs.networkd_sha }}
+          path: aram-networkd
           persist-credentials: false
 
       - name: Set up Go
@@ -219,7 +219,7 @@ jobs:
             aram-emu/go.work.sum
             aram-core/go.sum
             aram-frontend/go.sum
-            aram-authd/go.sum
+            aram-networkd/go.mod
 
       - name: Install Linux desktop dependencies
         if: runner.os == 'Linux'
@@ -279,7 +279,7 @@ jobs:
           go build -trimpath -ldflags="-s -w" \
             -o "build/package/${{ matrix.probe }}" ./cmd/aram-probe
           go build -trimpath -ldflags="-s -w" \
-            -o "build/package/aram-networkd$(go env GOEXE)" github.com/mirusu400/aram-authd/cmd/aram-networkd
+            -o "build/package/aram-networkd$(go env GOEXE)" github.com/mirusu400/aram-networkd/cmd/aram-networkd
           if [[ "${RUNNER_OS}" == "macOS" ]]; then
             app="build/package/ARAM.app"
             mkdir -p "${app}/Contents/MacOS" "${app}/Contents/Resources"
@@ -300,7 +300,7 @@ jobs:
             echo "aram-emu=${GITHUB_SHA}"
             echo "aram-core=${{ needs.resolve-components.outputs.core_sha }}"
             echo "aram-frontend=${{ needs.resolve-components.outputs.frontend_sha }}"
-            echo "aram-authd=${{ needs.resolve-components.outputs.authd_sha }}"
+            echo "aram-networkd=${{ needs.resolve-components.outputs.networkd_sha }}"
           } > build/package/BUILD-INFO.txt
 
       - name: Package Windows build
@@ -390,12 +390,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ needs.resolve-components.outputs.authd_sha }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ needs.resolve-components.outputs.networkd_sha }}
+          path: aram-networkd
           persist-credentials: false
 
       - name: Set up Go
@@ -410,7 +410,7 @@ jobs:
             aram-emu/go.work.sum
             aram-core/go.sum
             aram-frontend/go.sum
-            aram-authd/go.sum
+            aram-networkd/go.mod
 
       - name: Set up Java
         uses: actions/setup-java@v5
@@ -481,7 +481,7 @@ jobs:
             echo "aram-emu=${GITHUB_SHA}"
             echo "aram-core=${{ needs.resolve-components.outputs.core_sha }}"
             echo "aram-frontend=${{ needs.resolve-components.outputs.frontend_sha }}"
-            echo "aram-authd=${{ needs.resolve-components.outputs.authd_sha }}"
+            echo "aram-networkd=${{ needs.resolve-components.outputs.networkd_sha }}"
           } > android/app/src/main/assets/BUILD-INFO.txt
           # Reused by the Google Play AAB step, which rebinds a play-flavor aar
           # with the same version but with the self-updater switched off.
@@ -718,12 +718,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ needs.resolve-components.outputs.authd_sha }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ needs.resolve-components.outputs.networkd_sha }}
+          path: aram-networkd
           persist-credentials: false
 
       - name: Set up Go
@@ -735,7 +735,7 @@ jobs:
             aram-emu/go.work.sum
             aram-core/go.sum
             aram-frontend/go.sum
-            aram-authd/go.sum
+            aram-networkd/go.mod
 
       - name: Install Android NDK
         shell: pwsh
@@ -795,7 +795,7 @@ jobs:
             "aram-emu=$env:GITHUB_SHA"
             "aram-core=${{ needs.resolve-components.outputs.core_sha }}"
             "aram-frontend=${{ needs.resolve-components.outputs.frontend_sha }}"
-            "aram-authd=${{ needs.resolve-components.outputs.authd_sha }}"
+            "aram-networkd=${{ needs.resolve-components.outputs.networkd_sha }}"
           ) | Set-Content "$package\BUILD-INFO.txt"
           New-Item -ItemType Directory -Force 'dist' | Out-Null
           Compress-Archive -Path "$package\*" -DestinationPath 'dist\aram-libretro-android.zip'
@@ -836,12 +836,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ needs.resolve-components.outputs.authd_sha }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ needs.resolve-components.outputs.networkd_sha }}
+          path: aram-networkd
           persist-credentials: false
 
       - name: Set up Go
@@ -855,7 +855,7 @@ jobs:
             aram-emu/go.work.sum
             aram-core/go.sum
             aram-frontend/go.sum
-            aram-authd/go.sum
+            aram-networkd/go.mod
 
       - name: Vet WebAssembly command
         working-directory: aram-emu
@@ -910,7 +910,7 @@ jobs:
             echo "aram-emu=${GITHUB_SHA}"
             echo "aram-core=${{ needs.resolve-components.outputs.core_sha }}"
             echo "aram-frontend=${{ needs.resolve-components.outputs.frontend_sha }}"
-            echo "aram-authd=${{ needs.resolve-components.outputs.authd_sha }}"
+            echo "aram-networkd=${{ needs.resolve-components.outputs.networkd_sha }}"
           } > web/BUILD-INFO.txt
           (cd web && zip -X "../dist/aram-web.zip" \
             aram.wasm wasm_exec.js index.html BUILD-INFO.txt)
@@ -952,12 +952,12 @@ jobs:
           path: aram-frontend
           persist-credentials: false
 
-      - name: Check out authd
+      - name: Check out networkd
         uses: actions/checkout@v6
         with:
-          repository: mirusu400/aram-authd
-          ref: ${{ needs.resolve-components.outputs.authd_sha }}
-          path: aram-authd
+          repository: mirusu400/aram-networkd
+          ref: ${{ needs.resolve-components.outputs.networkd_sha }}
+          path: aram-networkd
           persist-credentials: false
 
       # The RG DS handheld has no window system, only a Mali GPU behind DRM/KMS.
@@ -981,7 +981,7 @@ jobs:
             aram-emu/go.work.sum
             aram-core/go.sum
             aram-frontend/go.sum
-            aram-authd/go.sum
+            aram-networkd/go.mod
 
       - name: Point the workspace at the GBM/KMS fork
         working-directory: aram-emu
@@ -1045,7 +1045,7 @@ jobs:
             echo "aram-emu=${GITHUB_SHA}"
             echo "aram-core=${CORE_SHA}"
             echo "aram-frontend=${FRONTEND_SHA}"
-            echo "aram-authd=${{ needs.resolve-components.outputs.authd_sha }}"
+            echo "aram-networkd=${{ needs.resolve-components.outputs.networkd_sha }}"
             echo "ebiten=${EBITEN_SHA}"
           } > build/package/BUILD-INFO.txt
           tar -C build/package -czf dist/aram-rocknix-arm64.tar.gz .
@@ -1108,7 +1108,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CORE_SHA: ${{ needs.resolve-components.outputs.core_sha }}
           FRONTEND_SHA: ${{ needs.resolve-components.outputs.frontend_sha }}
-          AUTHD_SHA: ${{ needs.resolve-components.outputs.authd_sha }}
+          NETWORKD_SHA: ${{ needs.resolve-components.outputs.networkd_sha }}
           TEST_RUNNER_SHA: ${{ needs.resolve-components.outputs.test_runner_sha }}
         shell: bash
         run: |
@@ -1121,7 +1121,7 @@ jobs:
           aram-emu: ${GITHUB_SHA}
           aram-core: ${CORE_SHA}
           aram-frontend: ${FRONTEND_SHA}
-          aram-authd: ${AUTHD_SHA}
+          aram-networkd: ${NETWORKD_SHA}
           aram-test: ${TEST_RUNNER_SHA}
 
           Source: https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}
