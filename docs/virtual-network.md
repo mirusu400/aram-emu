@@ -59,7 +59,13 @@ The WIPI implementations cover KTF WIPI-C handset SMS, Java MSF message sockets,
 
 ## KTF BREW Jinjja Janggi
 
-The original game's **네트웍 접속** and **랭킹 보기** menus use a KTF handset socket service. In a local trace with simulated DNS and connection callbacks, the network menu sent an 80-byte request and showed **공지조회중**. Selecting the ranking menu sent a distinct 72-byte request. The server replies and a playable online match are still unverified.
+Open **네트웍 접속** in the original KTF BREW game. The handset reads a Korean bulletin from the built-in network and shows **공지 사항**. Press **확인** to enter the lobby. **랭킹 보기** on the main menu reads the virtual server's leaderboard.
+
+To play on one computer, open two emulator instances and load the game in each. From the first handset's lobby, choose **대국방보기**, press **0** to create a room, and confirm the game clocks. On the second handset, open **대국방보기** and select that room. Confirm the formation on both handsets to start playing. Both players see the opponent's moves. Resigning records a win and a loss against the handset numbers. To share the game between devices, use the standalone server settings above.
+
+Players start at 18급. The local leaderboard sorts by wins, then by fewest losses, then by registration order. Spectating and friend invitations are still unsupported.
+
+Set `ARAM_JANGGI_PACKAGE` to your original KTF BREW archive to run the private integration tests with `go test ./integration -run TestReferenceJanggi -count=1`.
 
 ## WIPI and SKVM replacement HTTP servers
 

@@ -89,13 +89,16 @@ func checkDemonHunterShop(t *testing.T, ctx context.Context, path, catalogURL st
 	}
 }
 
-func playHandsetKeys(t *testing.T, handset *NativeHandset, sequence string) {
+func playHandsetKeys(t *testing.T, handset *NativeHandset, sequence string, peers ...*NativeHandset) {
 	t.Helper()
+	all := append([]*NativeHandset{handset}, peers...)
 	advance := func(frames int) {
 		t.Helper()
 		for range frames {
-			if err := handset.RunFrame(context.Background()); err != nil {
-				t.Fatal(err)
+			for _, h := range all {
+				if err := h.RunFrame(context.Background()); err != nil {
+					t.Fatal(err)
+				}
 			}
 		}
 	}
