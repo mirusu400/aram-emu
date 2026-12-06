@@ -83,6 +83,9 @@ type Backend struct {
 	// device-native geometry. Applied when the next machine is created.
 	displayWidth  int
 	displayHeight int
+	// displayAspect widens each title from its own native height to this shape
+	// (experimental widescreen). The zero value keeps the native width.
+	displayAspect image.Point
 }
 
 func NewBackend(factory aramcore.Factory) *Backend {
@@ -927,6 +930,7 @@ func (backend *Backend) factoryForCreate() aramcore.Factory {
 	outputSampleRate := backend.audio.OutputSampleRate
 	outputChannels := backend.audio.OutputChannels
 	displayWidth := backend.displayWidth
+	displayAspect := backend.displayAspect
 	backend.mu.RUnlock()
 	if concrete, ok := factory.(application.Factory); ok {
 		concrete.FallbackFont = fontChoice
@@ -952,16 +956,22 @@ func (backend *Backend) factoryForCreate() aramcore.Factory {
 		if displayWidth > 0 {
 			concrete.GuestWidthOverride = displayWidth
 		}
+		// The aspect request measures the width from each title's own native
+		// height, so short and tall handsets come out at the same shape.
+		if displayAspect.X > 0 && displayAspect.Y > 0 {
+			concrete.GuestAspect = displayAspect
+		}
 		return concrete
 	}
 	return factory
 }
 
 // ConfigureDisplay overrides the guest framebuffer geometry for titles opened
-// afterward. A zero width and height restore the device-native size. Only a
-// title that lays its scene out from the runtime-reported screen size (as
-// camera-scrolled titles do) fills the extra area; others letterbox or leave
-// margins. The size takes effect the next time a title is opened.
+// afterward. A zero width and height restore the device-native size; a zero
+// aspect keeps the native width. Only a title that lays its scene out from the
+// runtime-reported screen size (as camera-scrolled titles do) fills the extra
+// area; others letterbox or leave margins. The size takes effect the next time
+// a title is opened.
 func (backend *Backend) ConfigureDisplay(settings frontend.DisplaySettings) error {
 	w, h := settings.Width, settings.Height
 	if w < 0 || h < 0 || w > 4096 || h > 4096 {
@@ -970,8 +980,13 @@ func (backend *Backend) ConfigureDisplay(settings frontend.DisplaySettings) erro
 	if (w == 0) != (h == 0) {
 		return fmt.Errorf("display geometry needs both width and height, or neither")
 	}
+	ax, ay := settings.AspectX, settings.AspectY
+	if ax < 0 || ay < 0 || ax > 4096 || ay > 4096 || (ax == 0) != (ay == 0) {
+		return fmt.Errorf("invalid display aspect %d:%d", ax, ay)
+	}
 	backend.mu.Lock()
 	backend.displayWidth, backend.displayHeight = w, h
+	backend.displayAspect = image.Pt(ax, ay)
 	backend.mu.Unlock()
 	return nil
 }
@@ -1053,7 +1068,8 @@ func (backend *Backend) ToolSnapshot(
 			"CPU backend: portable interpreter",
 			"State: " + machine.State().String(),
 		}
-		if provider, ok := unwrapMachine(machine).(interface {
+		core := unwrapMachine(machine)
+		if provider, ok := core.(interface {
 			ImageInfo() application.ImageInfo
 		}); ok {
 			info := provider.ImageInfo()
@@ -1061,6 +1077,9 @@ func (backend *Backend) ToolSnapshot(
 				"Image: "+info.Name,
 				fmt.Sprintf("Entry: 0x%08x (%s)", info.EntryPoint, modeName(info.Mode)),
 			)
+		}
+		if line := widescreenFallbackLine(core); line != "" {
+			lines = append(lines, line)
 		}
 		return frontend.ToolSnapshot{
 			Title: "Debugger",
@@ -1398,6 +1417,20 @@ func classifyFactoryError(err error, sourceFormat string) frontend.FailureKind {
 	default:
 		return frontend.FailureMalformedInput
 	}
+}
+
+// widescreenFallbackLine tells the debugger tool that the core put a widened
+// title back at its native width on its own, and why, or is empty.
+func widescreenFallbackLine(machine aramcore.Machine) string {
+	provider, ok := machine.(interface{ WidescreenFault() string })
+	if !ok {
+		return ""
+	}
+	fault := provider.WidescreenFault()
+	if fault == "" {
+		return ""
+	}
+	return "Widescreen: native width, centred; the title " + fault
 }
 
 func modeName(mode cpu.Mode) string {
