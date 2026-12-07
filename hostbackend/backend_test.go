@@ -162,6 +162,36 @@ func newTestBackend() (*Backend, *recordingAdapter, *recordingAdapter) {
 	return newBackend(application, system), application, system
 }
 
+type rankingAdapter struct{ recordingAdapter }
+
+func (a *rankingAdapter) OpenGameRanking(sequence uint64) (frontend.GameRankingPage, error) {
+	if len(a.requests) == 0 || a.requests[0].Sequence != sequence {
+		return frontend.GameRankingPage{}, frontend.ErrHostEventUnsupported
+	}
+	a.ClearExternalRequests(sequence)
+	return frontend.GameRankingPage{Title: "Scores"}, nil
+}
+
+func TestGameRankingOpensOnlyTheCurrentHandsetRequest(t *testing.T) {
+	app := &rankingAdapter{}
+	system := &recordingAdapter{}
+	b := newBackend(app, system)
+	app.requests = []frontend.ExternalRequest{{Sequence: 42, Kind: frontend.ExternalRequestRanking}}
+	token := b.ExternalRequests()[0].Sequence
+	page, err := b.OpenGameRanking(token)
+	if err != nil || page.Title != "Scores" || len(app.cleared) != 1 || app.cleared[0] != 42 {
+		t.Fatalf("opened %+v, error %v, acknowledgements %v", page, err, app.cleared)
+	}
+	app.requests = []frontend.ExternalRequest{{Sequence: 43, Kind: frontend.ExternalRequestRanking}}
+	stale := b.ExternalRequests()[0].Sequence
+	if _, err := b.Open(context.Background(), frontend.OpenRequest{Firmware: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.OpenGameRanking(stale); err == nil || len(app.cleared) != 1 {
+		t.Fatal("a page opened on the inactive handset")
+	}
+}
+
 func TestOpenRoutesByRequestKind(t *testing.T) {
 	backend, application, system := newTestBackend()
 	ctx := context.Background()

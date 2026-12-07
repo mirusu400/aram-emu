@@ -3,6 +3,7 @@ package integration
 import (
 	"testing"
 
+	"github.com/mirusu400/aram-core/application"
 	aramcore "github.com/mirusu400/aram-core/core"
 	"github.com/mirusu400/aram-frontend/frontend"
 )
@@ -54,3 +55,28 @@ func TestBackendBridgesExternalRequestOutbox(t *testing.T) {
 }
 
 var _ aramcore.ExternalRequestMachine = (*externalRequestMachine)(nil)
+
+func TestRankingPageFailureKeepsGuestRequestForRetry(t *testing.T) {
+	const target = "http://www.game4263.com/wap/ranking/score_show.php?gameid=clean&phone=000"
+	outbox := &externalRequestMachine{requests: []aramcore.ExternalRequest{{Sequence: 7, Kind: aramcore.ExternalRequestBrowser, Target: target}}}
+	f := application.NewFactory()
+	backend := &Backend{machine: outbox}
+	body := []byte(`{"Sections":[]}`)
+	f.RankingExchange = func(method, url string, _ []byte) (int32, []byte) {
+		if method != "GET" || url != target {
+			t.Fatalf("unexpected exchange %s %s", method, url)
+		}
+		return 200, body
+	}
+	backend.factory = f
+	if _, err := backend.OpenGameRanking(7); err == nil || len(outbox.requests) != 1 {
+		t.Fatal("an unreadable ranking response consumed the request")
+	}
+	body = []byte(`{"Title":"Board","Sections":[{"Label":"Easy","Lines":["1st"]}]}`)
+	if _, err := backend.OpenGameRanking(8); err == nil {
+		t.Fatal("stale token opened a page")
+	}
+	if page, err := backend.OpenGameRanking(7); err != nil || page.Title != "Board" || len(outbox.requests) != 0 {
+		t.Fatalf("retry: %+v, %v", page, err)
+	}
+}

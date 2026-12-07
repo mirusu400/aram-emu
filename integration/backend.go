@@ -26,6 +26,7 @@ import (
 	"github.com/mirusu400/aram-emu/internal/savefile"
 	"github.com/mirusu400/aram-frontend/frontend"
 	"github.com/mirusu400/aram-networkd/client"
+	"github.com/mirusu400/aram-networkd/protocol"
 )
 
 const (
@@ -660,20 +661,29 @@ func (backend *Backend) runFrame(ctx context.Context, receiveSMS bool) error {
 			errors.New("no aram-core machine is loaded"),
 		)
 	}
-	if err := backend.stepFrame(ctx, machine); err != nil {
-		backend.setRunRequested(false)
-		return backendError(classifyMachineError(machine, err), err)
+	// A handset key can synchronously exit the guest to its WAP browser.
+	// Finish the normal stop path even when it happened between frame ticks.
+	if machine.State() != aramcore.StateStopped {
+		if err := backend.stepFrame(ctx, machine); err != nil {
+			backend.setRunRequested(false)
+			return backendError(classifyMachineError(machine, err), err)
+		}
 	}
 	if !machineCanContinue(machine.State()) {
-		backend.invalidateMemoryTool()
-		backend.setRunRequested(false)
-		// The guest ended (for example a Clet called MC_knlExit); flush its
-		// writable storage so the next launch reloads the save.
-		if err := backend.persistSaveData(machine, backend.currentInputHash()); err != nil {
-			return backendError(frontend.FailureUnknown, err)
-		}
+		return backend.finishGuestRun(machine)
 	} else if receiveSMS {
 		backend.pollVirtualSMS()
+	}
+	return nil
+}
+
+// Called under operationMu on the transition out of a running guest.
+func (backend *Backend) finishGuestRun(machine aramcore.Machine) error {
+	backend.invalidateMemoryTool()
+	backend.setRunRequested(false)
+	backend.network.Close()
+	if err := backend.persistSaveData(machine, backend.currentInputHash()); err != nil {
+		return backendError(frontend.FailureUnknown, err)
 	}
 	return nil
 }
@@ -724,11 +734,28 @@ func (backend *Backend) QueueInput(event frontend.InputEvent) error {
 			errors.New("no aram-core machine is loaded"),
 		)
 	}
-	return machine.QueueInput(aramcore.InputEvent{
+	// A key-down may have opened a handset page and exited the guest. The
+	// host still releases that key, even though there is no guest to notify.
+	if !event.Pressed && machine.State() == aramcore.StateStopped {
+		return nil
+	}
+	err := machine.QueueInput(aramcore.InputEvent{
 		Control: event.Control,
 		Pressed: event.Pressed,
 		At:      event.At,
 	})
+	if err != nil || machine.State() != aramcore.StateStopped {
+		return err
+	}
+	// A stopped guest gets no more frame ticks from the UI. Flush its save
+	// here if a simultaneous final frame or title change hasn't done so.
+	backend.operationMu.Lock()
+	defer backend.operationMu.Unlock()
+	current := backend.currentMachine()
+	if current != nil && current.State() == aramcore.StateStopped && backend.runningRequested() {
+		return backend.finishGuestRun(current)
+	}
+	return nil
 }
 
 // ExternalRequests returns a detached snapshot of guest-requested handset
@@ -751,6 +778,9 @@ func (backend *Backend) ExternalRequests() []frontend.ExternalRequest {
 			Kind:     frontend.ExternalRequestKind(request.Kind),
 			Target:   request.Target,
 			Data:     append([]byte(nil), request.Data...),
+		}
+		if request.Kind == aramcore.ExternalRequestBrowser && protocol.IsRankingPageURL(request.Target) {
+			result[index].Kind = frontend.ExternalRequestRanking
 		}
 	}
 	return result

@@ -6,7 +6,7 @@ require (
 	github.com/hajimehoshi/ebiten/v2 v2.10.0-alpha.13.0.20260827193927-419243a82bae
 	github.com/mirusu400/aram-core v0.0.0
 	github.com/mirusu400/aram-frontend v0.0.0
-	github.com/mirusu400/aram-networkd v0.0.0-20261205105834-469bae40e4dd
+	github.com/mirusu400/aram-networkd v0.0.0-20261207085310-2caa2110aee1
 	golang.org/x/sys v0.47.0
 	golang.org/x/text v0.41.0
 )

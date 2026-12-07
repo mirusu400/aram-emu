@@ -83,3 +83,23 @@ func (b *Backend) ReceiveVirtualSMS() (bool, error) {
 	}
 	return relay.ReceiveVirtualSMS()
 }
+
+func (b *Backend) OpenGameRanking(sequence uint64) (frontend.GameRankingPage, error) {
+	b.openMu.Lock()
+	defer b.openMu.Unlock()
+	b.externalRequestMu.Lock()
+	observed, found := b.externalRequestObservations[sequence]
+	ranking, ok := b.active.(frontend.GameRankingBackend)
+	current := found && observed.source.firmware == b.activeFirmware && b.externalRequestOpens == 0
+	b.externalRequestMu.Unlock()
+	if !current || !ok {
+		return frontend.GameRankingPage{}, frontend.ErrHostEventUnsupported
+	}
+	page, err := ranking.OpenGameRanking(observed.source.sequence)
+	if err == nil {
+		b.externalRequestMu.Lock()
+		b.pruneExternalRequestTokensLocked(observed.source.firmware, observed.target.ExternalRequests())
+		b.externalRequestMu.Unlock()
+	}
+	return page, err
+}

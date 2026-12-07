@@ -32,9 +32,19 @@ Existing private servers can keep their current URL and databases. To build the 
 
 Welusia submits a clear time and reads the fastest times and its position. Priston Tale submits a level and experience total and reads its position. The built-in network persists shared scores across restarts, independently of emulator save states.
 
-Existing ranking-only setups can keep using `ARAM_RANKING_SERVER` and `ARAM_RANKING_NUMBER`. An explicit ranking server overrides Networkd for scores. Clear the server overrides to use the built-in network in the native app. Explicit `ARAM_HTTP_ROUTES` take priority for their mapped game origins.
+In the GNEX game **검정고무신 청소시간**, choose **랭킹보기** and press **# 다음**. ARAM opens the game's ranking page inside the emulator. Select **쉬움**, **보통** or **어려움** to see that difficulty's five highest scores and your own position. Submitting a score after completing the game keeps your personal best for that difficulty under your virtual handset number.
+
+The following KTF BREW games show rankings on their original game screens.
+
+- **카트라이더 레이싱** sends the RP earned in races when you select **랭킹 업데이트**. The main screen then shows your RP and position.
+- **라그나로크 도둑편** submits your saved character's score and shows its position through **RANKING** on the title screen.
+- **라그나로크 카프라퀘스트** asks whether to check your standing when you start a new game. After ending an adventure, accept score registration to see the ranking table. It orders players by total experience, then zeny. The title screen's separate **랭킹보기** menu asks for the carrier's My Ranking Pack applet.
+
+Existing HTTP ranking setups can keep using `ARAM_RANKING_SERVER` and `ARAM_RANKING_NUMBER`. BREW ranking datagrams use the built-in network or `ARAM_NETWORK_SERVER`. Explicit `ARAM_HTTP_ROUTES` take priority for in-game HTTP requests to their mapped origins.
 
 The Welusia integration test loads three SKT instances. Two use Networkd and a third uses an exact HTTP route. The test checks all three rows using the game's original Java client. The Priston Tale test runs the original JAR ranking method. Its archived package lacks the WMR file. The WIPI-C HTTP and KTF MSF HTTP tests exercise their guest APIs with synthetic requests.
+
+To verify the GNEX handset page with your own package, set `ARAM_REFERENCE_CLEAN_RANKING` and run `go test ./integration -run TestReferenceCleanRanking -count=1`. For the BREW games, set any of `ARAM_KART_RACING_PACKAGE`, `ARAM_KAFRA_QUEST_PACKAGE` or `ARAM_RAGNAROK_THIEF_PACKAGE` to its original archive and run `go test ./integration -run TestReferenceBREWRankings -count=1`.
 
 ## Game authentication and virtual purchases
 
@@ -42,7 +52,17 @@ The built-in network and standalone server accept the same supported WIPI carrie
 
 The service also handles the recovered GPANG authentication requests and selected DragonEyes and Snowboard exchanges. Funter serves data mounted from the local game package.
 
+In LGT WIPI **간호사 타이쿤 2**, use **네트워크 → 꽁 충전하기** to add virtual currency. Choose **꽁 선물하기**, enter the amount and the other handset's virtual number, then confirm. On the other handset, choose **꽁 선물받기**. The game shows the sender and amount. Each gift can be collected once. Queued gifts persist in `<ranking-db>.nurse.json`.
+
+Set `ARAM_NURSE_TYCOON_PACKAGE` to the original LGT archive and run `go test ./integration -run TestReferenceNurseTycoonGifts -count=1` to check a transfer between two handsets.
+
 The original Demon Hunter shop shows **9,999 KOIN** for a new handset, deducts **2 KOIN** for the super pickaxe, and displays **9,997 KOIN** on the next check. The opt-in integration test opens the bundled save and buys the pickaxe using the game's controls. It restarts the handset and opens the same shop to check the remaining balance. Set `ARAM_DEMON_HUNTER_PACKAGE` to the original KTF ZIP to run `go test ./integration -run TestReferenceDemonHunterKOINShop -count=1`.
+
+## KTF BREW 영웅서기 1 솔티아의 바람
+
+With a saved character, open the game's network menu, choose **상점 입장**, select the character, then choose **내 창고**. Items, cards and gold deposited there can be withdrawn after restarting the game and server. Use the same handset profile to return to the same warehouse.
+
+To repeat the equipment transfer, set `ARAM_HEROES_LORE_PACKAGE` to the KTF archive and `ARAM_HEROES_LORE_SAVE` to a `savedata.bin` with Ian unlocked and a transferable item in his first inventory slot. Run `go test ./integration -run TestReferenceHeroesLoreWarehouse -count=1`. The test uses a temporary copy of the save.
 
 ## SMS between virtual handsets
 
@@ -55,7 +75,7 @@ Open a supported title and choose **Tools → Receive Virtual SMS...**. With the
 - On a WIPI handset with an implemented inbox, enter a virtual sender number and message. ARAM encodes the text in the handset's Korean encoding. The sender field accepts 1–12 digits and the message can occupy up to 255 encoded bytes. Games retrieve messages through their supported inbox API.
 - On a running GNEX32 title with an SMS callback, enter up to four unsigned event values. Decimal and `0x` hexadecimal values are accepted. These are the notification words exposed by Mobile C.
 
-The WIPI implementations cover KTF WIPI-C handset SMS, Java MSF message sockets, and the LGT Raptor Java bridge. The inbox and read cursor are included in save states. Dragonroad and Nurse Tycoon 2 received two messages from another local handset during normal frame execution. Loading a saved state restored the sender and the original binary messages. A test WIPI-C game also reads the arriving sender and text through the handset API and draws them on its own screen. In Nurse Tycoon 2, **네트워크 → 공 선물받기** uses a separate BillSocket gift service.
+The WIPI implementations cover KTF WIPI-C handset SMS, Java MSF message sockets, and the LGT Raptor Java bridge. The inbox and read cursor are included in save states. Dragonroad and Nurse Tycoon 2 received two messages from another local handset during normal frame execution. Loading a saved state restored the sender and the original binary messages. A test WIPI-C game also reads the arriving sender and text through the handset API and draws them on its own screen.
 
 ## KTF BREW Jinjja Janggi
 
