@@ -31,7 +31,7 @@
 임의의 게임이나 펌웨어 전체에 대한 호환성을 뜻하지 않습니다.
 
 ### 포함 구성요소
-- core `9525100`, frontend `9120902`, networkd `2caa211`
+- core `9525100`, frontend `9120902`, networkd `029681a`
 - RG DS Ebitengine fork `4701562`, test runner `2b1e1ca`
 
 ## [0.6.0] - 2026-11-17
