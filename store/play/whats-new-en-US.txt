@@ -1,4 +1,3 @@
-Expanded compatibility for LG PXO1 and SKT GNEX/GVM games.
-Improved KTF, LGT Raptor/Clet, and BREW runtime stability and full-screen rendering.
-Added native text input and confirmation for guest-requested external actions.
-Improved SMAF audio playback and runtime performance.
+Added a virtual handset network for rankings, SMS, and virtual shops in supported games.
+Connected original Jinjja Janggi matches and selected gift and warehouse features.
+Improved game search, landscape controls, and experimental firmware support.
