@@ -40,11 +40,13 @@ The following KTF BREW games show rankings on their original game screens.
 - **라그나로크 도둑편** submits your saved character's score and shows its position through **RANKING** on the title screen.
 - **라그나로크 카프라퀘스트** asks whether to check your standing when you start a new game. After ending an adventure, accept score registration to see the ranking table. It orders players by total experience, then zeny. The title screen's separate **랭킹보기** menu asks for the carrier's My Ranking Pack applet.
 
+Many more original ranking screens use their own server protocols: KTF BREW titles from Entaz, Gravity, MFORMA, MJoynet, netgamepack, Com2uS, Gamevil, PNJ, Manastone, Softzen, game-top, hanmobile and others, LGT titles such as 알바타이쿤2, 검은방2 and 무한의룩, and SKT GNEX/GVM score pages such as 강호동의 천생연분. The Rankings row of the aram-networkd README lists every supported game. Titles that need the carrier's separate My Ranking Pack applet, or content downloaded from the original server, remain unavailable.
+
 Existing HTTP ranking setups can keep using `ARAM_RANKING_SERVER` and `ARAM_RANKING_NUMBER`. BREW ranking datagrams use the built-in network or `ARAM_NETWORK_SERVER`. Explicit `ARAM_HTTP_ROUTES` take priority for in-game HTTP requests to their mapped origins.
 
 The Welusia integration test loads three SKT instances. Two use Networkd and a third uses an exact HTTP route. The test checks all three rows using the game's original Java client. The Priston Tale test runs the original JAR ranking method. Its archived package lacks the WMR file. The WIPI-C HTTP and KTF MSF HTTP tests exercise their guest APIs with synthetic requests.
 
-To verify the GNEX handset page with your own package, set `ARAM_REFERENCE_CLEAN_RANKING` and run `go test ./integration -run TestReferenceCleanRanking -count=1`. For the BREW games, set any of `ARAM_KART_RACING_PACKAGE`, `ARAM_KAFRA_QUEST_PACKAGE` or `ARAM_RAGNAROK_THIEF_PACKAGE` to its original archive and run `go test ./integration -run TestReferenceBREWRankings -count=1`.
+To verify the GNEX handset page with your own package, set `ARAM_REFERENCE_CLEAN_RANKING` and run `go test ./integration -run TestReferenceCleanRanking -count=1`. For the BREW games, set any of `ARAM_KART_RACING_PACKAGE`, `ARAM_KAFRA_QUEST_PACKAGE` or `ARAM_RAGNAROK_THIEF_PACKAGE` to its original archive and run `go test ./integration -run TestReferenceBREWRankings -count=1`. Every other connected game has an opt-in reference test in `integration/*_reference_test.go`. Set the test's `ARAM_*_PACKAGE` variable to the original archive; unset variables skip their games.
 
 ## Game authentication and virtual purchases
 
