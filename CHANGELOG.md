@@ -4,6 +4,50 @@
 형식은 [Keep a Changelog](https://keepachangelog.com/ko/1.1.0/)를 따르며,
 버전은 [유의적 버전](https://semver.org/lang/ko/)을 사용합니다.
 
+## [0.8.0] - 2026-12-26
+
+원래 게임 화면에서 순위표를 사용할 수 있는 게임을 크게 늘리고, 게임 선택 화면을
+새로 다듬었습니다. 실행 중 발생한 내부 오류가 에뮬레이터를 멈추게 하던 문제와
+일부 게임의 진행 중 오류도 수정했습니다.
+
+### 가상 휴대폰 네트워크
+- Entaz, Gravity, MFORMA, MJoynet, netgamepack, Com2uS, Gamevil, PNJ, Manastone,
+  Softzen, game-top, hanmobile 등의 KTF BREW 게임이 사용하던 원래 순위 서버
+  프로토콜을 내장 네트워크에 연결
+- LGT 알바타이쿤2, 검은방2, 하얀섬, 무한의룩과 SKT GNEX/GVM 강호동의 천생연분 등의
+  순위 등록·조회 경로 추가
+- BREW 게임의 KTF 소켓 대기·해제와 콜백 취소, WIPI 소켓 연결 포트 해석,
+  SKVM HTTP 데이터 스트림 처리 개선
+
+지원 게임 전체 목록은 `aram-networkd` README의 Rankings 항목에 있습니다. 통신사의
+별도 랭킹 애플릿이나 원래 서버에서 내려받는 콘텐츠가 필요한 게임은 지원하지
+않습니다.
+
+### 게임 선택 화면
+- 창 크기와 화면 방향에 맞춰 배치되는 게임 선택 화면으로 개편
+- 처음 실행할 때 물마루 글꼴을 기본으로 사용하고 테마별 조작 요소 정렬
+- 모바일 설정 화면의 이동과 드롭다운 위치, 읽기 전용 값의 정렬 수정
+
+### 호환성과 안정성
+- 실행 중 내부 오류가 발생하면 에뮬레이터가 응답 없이 멈추는 대신 오류로
+  처리하고 해당 게임 실행을 중단
+- 일시정지·중지·종료와 저장 상태 복원 뒤의 게스트 상태, 입력, 오디오 시간 보존
+- 이름이 CP949로 저장된 ZIP 묶음을 중복 파일로 잘못 거부하던 문제 수정
+- LGT Raptor 게임의 이미지 해제 처리를 바로잡아 테일즈위버 이스핀편에서 맵을
+  여러 번 이동하면 발생하던 오류 수정
+- KTF 이노티아에서 저장 데이터를 불러온 직후 퀘스트 보상 창을 열 때
+  발생하던 오류 수정
+- SKT GVM Maple Battle 패키지 실행
+- SKVM·Raptor·KTF Java 런타임의 메모리 회수와 한도 처리, 손상된 BMP·패키지
+  입력 검사 강화, KTF 문자열 그리기 성능 개선
+
+게임별 결과는 검증한 원본 파일과 기기 프로필에 한정되며, 각 형식이나 제작사
+전체의 호환성을 뜻하지 않습니다.
+
+### 포함 구성요소
+- core `d63fa26`, frontend `be3c773`, networkd `d1aa59d`
+- RG DS Ebitengine fork `4701562`, test runner `2b1e1ca`
+
 ## [0.7.0] - 2026-12-07
 
 같은 기기에서 실행한 ARAM 인스턴스가 가상 휴대폰 번호와 게임 데이터를 주고받을 수
@@ -256,6 +300,8 @@ BREW·GVM 지원은 게임별로 검증 단계가 다릅니다. 특정 게임의
 
 - 최초 공개 릴리스
 
+[0.8.0]: https://github.com/mirusu400/aram-emu/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/mirusu400/aram-emu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/mirusu400/aram-emu/compare/v0.5.0...v0.6.0
 [0.4.3]: https://github.com/mirusu400/aram-emu/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/mirusu400/aram-emu/compare/v0.4.1...v0.4.2
